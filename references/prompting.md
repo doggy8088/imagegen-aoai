@@ -71,21 +71,23 @@ Do not add:
 - Prefer one targeted follow-up at a time over rewriting the whole prompt.
 
 ## Transparent images
-- Use the default `gpt-image-2` chroma-key workflow first for transparent-image requests. If the subject is clearly too complex for chroma-key removal, explain the `gpt-image-1.5` true-transparency path and ask before switching.
-- Prompt for a perfectly flat solid chroma-key background, usually `#00ff00`; use `#ff00ff` when the subject is green, and avoid key colors that appear in the subject.
-- Explicitly prohibit shadows, gradients, floor planes, reflections, texture, and lighting variation in the background.
-- Ask for crisp edges, generous padding, and no use of the key color inside the subject.
-- After generation, remove the background locally with `node "${CODEX_HOME:-$HOME/.codex}/skills/.system/imagegen/scripts/remove_chroma_key.js" --input <source> --out <final.png> --auto-key border --soft-matte --transparent-threshold 12 --opaque-threshold 220 --despill` and validate the alpha result before shipping it.
+- Use native transparency first: `--background transparent --output-format png` with the default `gpt-image-2.5-flare` (or `gpt-image-2.5-sunburst`).
+- Prompt instructions take priority over `background=transparent`. Describe an isolated subject and explicitly request a fully transparent background; do not describe a backdrop, scene, background color, plinth, or floor.
+- Prohibit cast shadows, reflections, rectangles, and watermarks; ask for generous padding and preserved fine edges.
+- Validate that the output has an alpha channel, transparent corners, and a substantial share of fully transparent pixels.
+- Chroma-key fallback (only when the deployment does not support transparency or native output fails validation): prompt for a perfectly flat solid chroma-key background, usually `#00ff00`; use `#ff00ff` when the subject is green, and avoid key colors that appear in the subject.
+- For the fallback, explicitly prohibit shadows, gradients, floor planes, reflections, texture, and lighting variation in the background, and ask for crisp edges, generous padding, and no use of the key color inside the subject.
+- After fallback generation, remove the background locally with `node "${CODEX_HOME:-$HOME/.codex}/skills/.system/imagegen/scripts/remove_chroma_key.js" --input <source> --out <final.png> --auto-key border --soft-matte --transparent-threshold 12 --opaque-threshold 220 --despill` and validate the alpha result before shipping it.
 - Use soft matte and despill for antialiased edges; hard tolerance-only removal is mainly for flat pixel-art or exact-color fixtures.
-- Use CLI `gpt-image-1.5 --background transparent --output-format png` only after the user explicitly confirms that path, or when the user already explicitly requested `gpt-image-1.5` or `scripts/image_gen.js`. Ask first for true/native transparency requests, failed chroma-key validation, or complex transparent subjects such as hair, fur, glass, smoke, liquids, translucent materials, reflective objects, or soft shadows.
+- Chroma keying is a poor fit for hair, fur, glass, smoke, liquids, translucent materials, reflective objects, or soft shadows; prefer native transparency for those subjects.
 
 ## CLI execution controls
 - `quality`, `input_fidelity`, explicit masks, output format, and output paths are CLI execution controls.
 - See `references/cli.md` and `references/image-api.md` for those controls.
-- In CLI mode, `gpt-image-2` is the default. It supports `quality=low|medium|high|auto`; use `low` for fast drafts and thumbnails, and move to `medium`, `high`, or `auto` for final assets.
-- `gpt-image-2` always uses high fidelity for image inputs, so do not set `input_fidelity` with that model.
-- If a transparent request needs true CLI transparency, ask before using `gpt-image-1.5` unless the user already explicitly chose it. Explain that chroma-key removal is the default path, but `gpt-image-2` does not support `background=transparent`.
-- If the user asks for 4K-style output with `gpt-image-2`, use `3840x2160` for landscape or `2160x3840` for portrait.
+- In CLI mode, `gpt-image-2.5-flare` is the default. It supports `quality=low|medium|high|xhigh|max|auto`; use `low` for fast drafts and thumbnails, and compare higher settings for final assets.
+- The official docs do not describe `input_fidelity` for the 2.5 models; omit it unless the user asks. `gpt-image-2` always uses high fidelity for image inputs, so do not set `input_fidelity` with that model.
+- For transparent output, use `--background transparent --output-format png`. The CLI rejects it for `gpt-image-2`, where OpenAI lists transparency as preview only.
+- If the user asks for 4K-style output, use `3840x2160` for landscape or `2160x3840` for portrait.
 
 ## Use-case tips
 Generate:
@@ -106,7 +108,7 @@ Edit:
 - identity-preserve: Lock identity (face, body, pose, hair, expression); change only the specified elements; match lighting and shadows.
 - precise-object-edit: Specify exactly what to remove/replace; preserve surrounding texture and lighting; keep everything else unchanged.
 - lighting-weather: Change only environmental conditions (light, shadows, atmosphere, precipitation); keep geometry, framing, and subject identity.
-- background-extraction: For simple opaque subjects, request a clean cutout on a perfectly flat chroma-key background; crisp silhouette; generous padding; no shadows; no halos; preserve label text exactly; no restyling. Ask before using true CLI transparency for complex subjects.
+- background-extraction: Use `--background transparent --output-format png`; request an isolated subject on a fully transparent background; no backdrop; crisp silhouette; generous padding; no shadows; no halos; preserve label text exactly; no restyling. Use the chroma-key fallback only when native transparency is unavailable or fails validation.
 - style-transfer: Specify style cues to preserve (palette, texture, brushwork) and what must change; add `no extra elements` to prevent drift.
 - compositing: Reference inputs by index; specify what moves where; match lighting, perspective, and scale; keep the base framing unchanged.
 - sketch-to-render: Preserve layout, proportions, and perspective; choose materials and lighting that support the supplied sketch without adding new elements.

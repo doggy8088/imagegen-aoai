@@ -49,7 +49,7 @@ Fallback CLI 的 live API call 需要設定下列環境變數：
 ```bash
 export IMAGEGEN_AZURE_OPENAI_ENDPOINT="https://<resource-name>.openai.azure.com"
 export IMAGEGEN_AZURE_OPENAI_API_KEY="<key>"
-export IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT="${IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT:-gpt-image-2}"
+export IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT="${IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT:-gpt-image-2.5-flare}"
 export IMAGEGEN_AZURE_OPENAI_API_VERSION="2025-04-01-preview"
 ```
 
@@ -57,7 +57,7 @@ export IMAGEGEN_AZURE_OPENAI_API_VERSION="2025-04-01-preview"
 
 - `IMAGEGEN_AZURE_OPENAI_ENDPOINT`：Azure OpenAI resource endpoint，格式為 `https://<resource-name>.openai.azure.com`，只填到 resource host，不要包含 `/openai/deployments/...`、模型名稱或 API version。範例：`https://my-image-resource.openai.azure.com`。
 - `IMAGEGEN_AZURE_OPENAI_API_KEY`：Azure OpenAI API key。
-- `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`：Azure OpenAI image deployment 名稱，預設為 `gpt-image-2`。
+- `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`：Azure OpenAI image deployment 名稱，預設為 `gpt-image-2.5-flare`。
 - `IMAGEGEN_AZURE_OPENAI_API_VERSION`：API version，預設為 `2025-04-01-preview`。
 - 若未設定 `IMAGEGEN_AZURE_OPENAI_API_VERSION`，CLI 也會接受 `OPENAI_API_VERSION` 作為相容 fallback。
 
@@ -150,9 +150,9 @@ JSONL 中的屬性會覆蓋 CLI 參數或預設值；未指定的屬性會沿用
 | `prompt` | 是 | 此工作使用的文字提示詞。純文字行等同於只設定 `prompt`。 |
 | `model` | 否 | Azure OpenAI image deployment name。未指定時使用 `--model` 或 `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`。 |
 | `size` | 否 | 輸出尺寸。可用 `auto` 或 `WIDTHxHEIGHT`，例如 `1024x1024`、`1536x1024`。 |
-| `quality` | 否 | `low`、`medium`、`high` 或 `auto`。 |
-| `background` | 否 | `transparent`、`opaque` 或 `auto`。注意預設 `gpt-image-2` 不支援 `transparent`。 |
-| `output_format` | 否 | `png`、`jpeg`、`jpg` 或 `webp`；`jpg` 會正規化為 `jpeg`。 |
+| `quality` | 否 | `low`、`medium`、`high` 或 `auto`；`gpt-image-2.5-flare` 與 `gpt-image-2.5-sunburst` 另支援 `xhigh`、`max`。 |
+| `background` | 否 | `transparent`、`opaque` 或 `auto`。預設的 `gpt-image-2.5-flare` 支援 `transparent`（需搭配 `png`）；CLI 會拒絕 `gpt-image-2` 使用 `transparent`。 |
+| `output_format` | 否 | `png`、`jpeg` 或 `jpg`；`jpg` 會正規化為 `jpeg`。Azure OpenAI 官方文件註明不支援 WEBP 輸出，因此 CLI 不接受 `webp`。 |
 | `output_compression` | 否 | 輸出壓縮率，整數 `0` 到 `100`。 |
 | `moderation` | 否 | 傳給 Image API 的 moderation 值。 |
 | `n` | 否 | 同一個 prompt 產生的變體數，整數 `1` 到 `10`。多個不同資產應使用多行 job，而不是只增加 `n`。 |
@@ -178,13 +178,13 @@ JSONL 中的屬性會覆蓋 CLI 參數或預設值；未指定的屬性會沿用
 {"prompt":"Three visual variants of a cozy alpine cabin at dawn","n":3,"out":"alpine-cabin.png"}
 ```
 
-若使用 `gpt-image-2` 並指定明確尺寸，尺寸還必須符合模型限制：寬高都要是 16 的倍數、長邊不超過 3840px、長短邊比例不超過 3:1，總像素數需介於 655,360 到 8,294,400 之間。
+若使用 `gpt-image-2.5-flare`、`gpt-image-2.5-sunburst` 或 `gpt-image-2` 並指定明確尺寸，尺寸還必須符合模型限制：寬高都要是 16 的倍數、長邊不超過 3840px、長短邊比例不超過 3:1，總像素數需介於 655,360 到 8,294,400 之間；超過 2560x1440 的解析度屬於實驗性質。這些規則以 deployment 名稱完全比對；若 deployment 使用其他名稱，CLI 會改用舊款固定尺寸規則。
 
 ## 預設值
 
 | 設定 | 預設值 |
 | --- | --- |
-| Model / deployment | `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`，未設定時為 `gpt-image-2` |
+| Model / deployment | `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`，未設定時為 `gpt-image-2.5-flare` |
 | Size | `auto` |
 | Quality | `medium` |
 | Output format | `png` |
@@ -199,8 +199,8 @@ JSONL 中的屬性會覆蓋 CLI 參數或預設值；未指定的屬性會沿用
 | `--prompt-file` | 從檔案讀取提示詞 |
 | `--model` | Azure OpenAI image deployment name |
 | `--size` | 輸出尺寸，例如 `1024x1024`、`1536x1024`、`auto` |
-| `--quality` | `low`、`medium`、`high` 或 `auto` |
-| `--output-format` | `png`、`jpeg`、`webp` |
+| `--quality` | `low`、`medium`、`high`、`xhigh`、`max` 或 `auto`（`xhigh`、`max` 僅限 2.5 模型） |
+| `--output-format` | `png`、`jpeg`、`jpg` |
 | `--out` | 單次輸出路徑 |
 | `--out-dir` | 多張輸出目錄 |
 | `--dry-run` | 只輸出 payload，不呼叫 API |
@@ -209,20 +209,22 @@ JSONL 中的屬性會覆蓋 CLI 參數或預設值；未指定的屬性會沿用
 
 ## 透明背景策略
 
-一般透明背景需求優先使用 `gpt-image-2` 產生單色 chroma-key 背景，再使用本機 helper 移除背景。
-
-只有在使用者明確要求 true native transparency，或影像內容不適合 chroma-key removal，例如毛髮、煙霧、玻璃、液體、透明材質或反光物件時，才應確認後改用 `gpt-image-1.5` true-transparency 路徑。
-
-`gpt-image-2` 不支援 `background=transparent`。若需要 true native transparency，請使用 Azure OpenAI 的 `gpt-image-1.5` deployment，並搭配：
+預設模型 `gpt-image-2.5-flare`（以及 `gpt-image-2.5-sunburst`）支援模型原生透明背景，因此透明背景需求一律優先使用 `--background transparent --output-format png`：
 
 ```bash
 node "$IMAGE_GEN" generate \
-  --model "<gpt-image-1.5-deployment-name>" \
-  --prompt "A clean product cutout on a transparent background" \
+  --prompt "A ceramic coffee mug as an isolated object on a fully transparent background; no backdrop, no shadow" \
   --background transparent \
   --output-format png \
   --out output/imagegen/product-cutout.png
 ```
+
+- 請使用 PNG：Azure OpenAI 官方文件註明透明背景需搭配 PNG，且不支援 WEBP（CLI 也不接受 `webp`）。
+- 提示詞的指示優先於 `background=transparent`。若提示詞描述了背景、場景或背景色，模型可能會畫出該背景而不是透明。請只描述獨立主體，並明確要求透明背景。
+- 產生後請確認輸出具有 alpha channel、四角透明，且有相當比例的完全透明像素。
+- 模型原生 alpha 能保留玻璃、細纖維、半透明材質等細節，這些是一般去背工具容易裁切、產生光暈或壓平的部分。
+
+只有在所選 deployment 不支援透明背景（例如 `gpt-image-2`：OpenAI 將其透明背景列為 preview，CLI 會直接拒絕），或原生透明輸出驗證失敗時，才改用 chroma-key fallback：先產生單色 chroma-key 背景，再使用本機 helper 移除背景。
 
 ## 輸出慣例
 

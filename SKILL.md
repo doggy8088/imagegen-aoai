@@ -19,9 +19,9 @@ The CLI exposes three subcommands:
 
 Rules:
 - Use `scripts/image_gen.js` for normal image generation and editing requests.
-- If the user explicitly asks for a transparent image/background, start with the default `gpt-image-2` chroma-key workflow: prompt for a flat removable chroma-key background, then remove it locally with the installed helper at `$CODEX_HOME/skills/.system/imagegen/scripts/remove_chroma_key.js`.
-- Never silently switch from CLI `gpt-image-2` to CLI `gpt-image-1.5`. Treat this as a model/path downgrade and ask the user before doing it, unless the user has already explicitly requested `gpt-image-1.5` or `scripts/image_gen.js`.
-- If a transparent request appears too complex for clean chroma-key removal, asks for true/native transparency, or local removal fails validation, explain that true transparency requires CLI `gpt-image-1.5 --background transparent --output-format png` because `gpt-image-2` does not support `background=transparent`, then ask whether to proceed. Run the `gpt-image-1.5` path only after the user confirms.
+- If the user explicitly asks for a transparent image/background, use model-native transparency first: run the CLI with the default `gpt-image-2.5-flare` model plus `--background transparent --output-format png`, then validate the alpha result.
+- Never silently switch the CLI to a different model or deployment than the default (`IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT` or `gpt-image-2.5-flare`). Ask the user first, unless the user has already explicitly requested that model.
+- Use the chroma-key fallback only when the selected deployment does not support `background=transparent` (for example `gpt-image-2`, where OpenAI lists transparency as preview only and the CLI rejects it) or when native transparent output fails validation. Tell the user when you switch to the fallback.
 - The word `batch` by itself does not require `generate-batch`. Use `generate-batch` when a multi-asset request is naturally represented as a JSONL batch; otherwise run individual CLI commands.
 - Live API calls require Azure OpenAI credentials and network access.
 - Use the bundled `scripts/image_gen.js` workflow. Do not create one-off SDK runners.
@@ -41,7 +41,7 @@ CLI docs/resources:
 - `scripts/image_gen.js`
 
 Local post-processing helper:
-- `$CODEX_HOME/skills/.system/imagegen/scripts/remove_chroma_key.js`: removes a flat chroma-key background from a generated image and writes a PNG/WebP with alpha. Prefer auto-key sampling, soft matte, and despill for antialiased edges.
+- `$CODEX_HOME/skills/.system/imagegen/scripts/remove_chroma_key.js`: chroma-key fallback helper; removes a flat chroma-key background from a generated image and writes a PNG with alpha. Prefer auto-key sampling, soft matte, and despill for antialiased edges.
 
 ## When to use
 - Generate a new image (concept art, product shot, cover, website hero)
@@ -94,8 +94,8 @@ Assume the user wants a new image unless they clearly ask to change an existing 
 9. Augment the prompt based on specificity:
    - If the user's prompt is already specific and detailed, normalize it into a clear spec without adding creative requirements.
    - If the user's prompt is generic, add tasteful augmentation only when it materially improves output quality.
-10. Use `scripts/image_gen.js` with `gpt-image-2` by default.
-11. For transparent-output requests, follow the transparent image guidance below: generate on a flat chroma-key background, run the installed `$CODEX_HOME/skills/.system/imagegen/scripts/remove_chroma_key.js` helper, and validate the alpha result before using it. If this path looks unsuitable or fails, ask before switching to CLI `gpt-image-1.5`.
+10. Use `scripts/image_gen.js` with `gpt-image-2.5-flare` by default.
+11. For transparent-output requests, follow the transparent image guidance below: generate with `--background transparent --output-format png` and validate the alpha result before using it. Use the chroma-key fallback only if native transparency is unavailable or fails validation.
 12. Inspect outputs and validate: subject, style, composition, text accuracy, and invariants/avoid items.
 13. Iterate with a single targeted change, then re-check.
 14. For preview-only work, write to `output/imagegen/` unless the user asked for a different location.
@@ -106,10 +106,28 @@ Assume the user wants a new image unless they clearly ask to change an existing 
 
 ## Transparent image requests
 
-Transparent-image requests use the default `gpt-image-2` chroma-key workflow first. Because `gpt-image-2` does not expose a true transparent-background control, create a removable chroma-key source image and then convert the key color to alpha locally.
+The default model `gpt-image-2.5-flare` (and `gpt-image-2.5-sunburst`) supports model-native transparent backgrounds, so transparent-image requests use `background=transparent` first. Generating the alpha channel directly preserves fine edges such as glass, thin fibers, and translucent materials that background-removal tools can clip, halo, or flatten.
 
 Default sequence:
-1. Use `scripts/image_gen.js generate` to generate the requested subject on a perfectly flat solid chroma-key background.
+1. Run `scripts/image_gen.js generate` (or `edit`) with `--background transparent --output-format png`. Azure OpenAI supports only PNG and JPEG output (WEBP is not supported, so the CLI rejects it), and transparency requires PNG.
+2. Keep the prompt focused on an isolated subject and explicitly request a transparent background. Prompt instructions take priority over `background=transparent`: if the prompt describes a backdrop, scene, color, or other background, the model may render that background instead of transparency.
+3. Validate the output: it must have an alpha channel, transparent corners, a substantial share of fully transparent pixels, and plausible subject coverage. Composite it over a light and a dark background to check for halos.
+4. Save the final alpha PNG in the project if the asset is project-bound.
+
+Prompt transparent requests like this:
+
+```text
+Create the requested subject as an isolated object on a fully transparent background.
+No backdrop, no rectangle, no plinth, no floor plane, no cast shadow, no reflection, no watermark, and no text unless explicitly requested.
+Keep the full subject visible with generous padding. Preserve fine edges, natural transparency, and translucent materials.
+```
+
+### Chroma-key fallback
+
+Use this fallback only when the selected deployment does not support `background=transparent` (for example `gpt-image-2`, where OpenAI lists transparency as preview only and the CLI rejects it), or when native transparent output fails validation after one prompt fix. Tell the user that you are switching to the fallback. Create a removable chroma-key source image and then convert the key color to alpha locally.
+
+Fallback sequence:
+1. Use `scripts/image_gen.js generate` without `--background transparent` to generate the requested subject on a perfectly flat solid chroma-key background.
 2. Choose a key color that is unlikely to appear in the subject: default `#00ff00`, use `#ff00ff` for green subjects, and avoid `#0000ff` for blue subjects.
 3. After generation, keep the chroma-key source image in the workspace or `tmp/imagegen/`.
 4. Run the installed helper path, not a project-relative script path:
@@ -124,9 +142,9 @@ Default sequence:
      --despill
    ```
 5. Validate that the output has an alpha channel, transparent corners, plausible subject coverage, and no obvious key-color fringe. If a thin fringe remains, retry once with `--edge-contract 1`; use `--edge-feather 0.25` only when the edge is visibly stair-stepped and the subject is not shiny or reflective.
-6. Save the final alpha PNG/WebP in the project if the asset is project-bound.
+6. Save the final alpha PNG in the project if the asset is project-bound.
 
-Prompt transparent requests like this:
+Prompt chroma-key fallback requests like this:
 
 ```text
 Create the requested subject on a perfectly flat solid #00ff00 chroma-key background for background removal.
@@ -136,13 +154,7 @@ Do not use #00ff00 anywhere in the subject.
 No cast shadow, no contact shadow, no reflection, no watermark, and no text unless explicitly requested.
 ```
 
-Do not automatically use CLI `gpt-image-1.5 --background transparent --output-format png` instead of chroma keying. Ask the user first when the user asks for true/native transparency, when local removal fails validation, or when the requested image is complex: hair, fur, feathers, smoke, glass, liquids, translucent materials, reflective objects, soft shadows, realistic product grounding, or subject colors that conflict with all practical key colors.
-
-Use a concise confirmation like:
-
-```text
-This likely needs true native transparency. The default path uses a chroma-key background plus local removal, but true transparency requires a gpt-image-1.5 Azure OpenAI deployment because gpt-image-2 does not support background=transparent. It also requires Azure OpenAI credentials. Should I proceed with that gpt-image-1.5 path?
-```
+Chroma keying is a poor fit for hair, fur, feathers, smoke, glass, liquids, translucent materials, reflective objects, and soft shadows. For those subjects, prefer a deployment that supports native transparency; ask the user before switching deployments.
 
 ## Prompt augmentation
 
@@ -190,7 +202,7 @@ Edit:
 - identity-preserve — try-on, person-in-scene; lock face/body/pose.
 - precise-object-edit — remove/replace a specific element (including interior swaps).
 - lighting-weather — time-of-day/season/atmosphere changes only.
-- background-extraction — transparent background / clean cutout. Use the default chroma-key removal workflow first for simple opaque subjects; ask before using CLI true transparency for complex subjects.
+- background-extraction — transparent background / clean cutout. Use native `--background transparent --output-format png` first; use the chroma-key fallback only when native transparency is unavailable or fails validation.
 - style-transfer — apply reference style while changing subject/scene.
 - compositing — multi-image insert/merge with matched lighting/perspective.
 - sketch-to-render — drawing/line art to photoreal render.
@@ -261,7 +273,7 @@ Constraints: change only the background; keep the product and its edges unchange
 - If the prompt is generic, add only the extra detail that will materially help.
 - If the prompt is already detailed, normalize it instead of expanding it.
 - See `references/cli.md` and `references/image-api.md` for model, `quality`, `input_fidelity`, masks, output format, and output-path guidance.
-- For transparent images, use the chroma-key workflow unless the request is complex enough to need true CLI transparency; ask before switching to CLI `gpt-image-1.5`.
+- For transparent images, use native `--background transparent --output-format png` first, and describe only an isolated subject with no backdrop; use the chroma-key fallback only when needed.
 
 More principles shared by both modes: `references/prompting.md`.
 Copy/paste specs shared by both modes: `references/sample-prompts.md`.
@@ -269,20 +281,19 @@ Copy/paste specs shared by both modes: `references/sample-prompts.md`.
 ## Guidance by asset type
 Asset-type templates (website assets, game assets, wireframes, logo) are consolidated in `references/sample-prompts.md`.
 
-## gpt-image-2 CLI guidance
+## gpt-image-2.5-flare CLI guidance
 
-The CLI defaults to `gpt-image-2`.
+The CLI defaults to `gpt-image-2.5-flare`, the fastest GPT Image 2.5 model for high-quality everyday generation. `gpt-image-2.5-sunburst` is the higher-precision option for workflows where editing precision matters most; ask before switching to it unless the user requested it.
 
-- Use `gpt-image-2` for new CLI/API workflows unless the request needs true model-native transparent output.
-- If a transparent request may need true transparency, ask before using `gpt-image-1.5` unless the user already explicitly requested `gpt-image-1.5` or `scripts/image_gen.js`. Explain that the chroma-key path is the default, but true transparency requires `gpt-image-1.5` because `gpt-image-2` does not support `background=transparent`.
-- `gpt-image-2` always uses high fidelity for image inputs; do not set `input_fidelity` with this model.
-- `gpt-image-2` supports `quality` values `low`, `medium`, `high`, and `auto`.
-- Use `quality low` for fast drafts, thumbnails, and quick iterations. Use `medium`, `high`, or `auto` for final assets, dense text, diagrams, identity-sensitive edits, or high-resolution outputs.
-- Square images are typically fastest to generate. Use `1024x1024` for fast square drafts.
+- `gpt-image-2.5-flare` and `gpt-image-2.5-sunburst` support `background=transparent`; use it with `--output-format png`.
+- `gpt-image-2.5-flare` and `gpt-image-2.5-sunburst` support `quality` values `low`, `medium`, `high`, `xhigh`, `max`, and `auto`. `gpt-image-2` supports only `low`, `medium`, `high`, and `auto`.
+- Use `quality low` for fast drafts, thumbnails, and quick iterations. For final assets, compare higher quality settings (`high`, `xhigh`, `max`) to balance detail, latency, and cost.
+- The official docs do not describe `input_fidelity` for the 2.5 models; omit it unless the user asks. Do not set `input_fidelity` with `gpt-image-2`, which always uses high fidelity for image inputs.
+- Use `1024x1024` for fast square drafts.
 - If the user asks for 4K-style output, use `3840x2160` for landscape or `2160x3840` for portrait.
-- `gpt-image-2` size may be `auto` or `WIDTHxHEIGHT` if all constraints hold: max edge `<= 3840px`, both edges multiples of `16px`, long-to-short ratio `<= 3:1`, total pixels between `655,360` and `8,294,400`.
+- Size may be `auto` or `WIDTHxHEIGHT` if all constraints hold: max edge `<= 3840px`, both edges multiples of `16px`, long-to-short ratio `<= 3:1`, total pixels between `655,360` and `8,294,400`. Resolutions above `2560x1440` are experimental. The same constraints apply to `gpt-image-2.5-sunburst` and `gpt-image-2`.
 
-Popular `gpt-image-2` sizes:
+Popular sizes:
 - `1024x1024` square
 - `1536x1024` landscape
 - `1024x1536` portrait
@@ -314,7 +325,7 @@ Portability note:
 ### Environment
 - `IMAGEGEN_AZURE_OPENAI_ENDPOINT` and `IMAGEGEN_AZURE_OPENAI_API_KEY` must be set for live API calls.
 - `IMAGEGEN_AZURE_OPENAI_API_VERSION` is optional; the CLI defaults to `2025-04-01-preview`. `OPENAI_API_VERSION` is also accepted for compatibility.
-- `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT` is optional; it supplies the default `--model` value when set. Otherwise `--model` defaults to `gpt-image-2`.
+- `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT` is optional; it supplies the default `--model` value when set. Otherwise `--model` defaults to `gpt-image-2.5-flare`.
 - In Azure OpenAI, `--model` is the image deployment name, not necessarily the base model name.
 - Never ask the user to paste the full key in chat. Ask them to set it locally and confirm when ready.
 
@@ -338,4 +349,4 @@ If installation is not possible in this environment, tell the user which depende
 - `references/image-api.md`: API/CLI parameter reference.
 - `references/codex-network.md`: network/sandbox troubleshooting for CLI mode.
 - `scripts/image_gen.js`: CLI implementation.
-- `$CODEX_HOME/skills/.system/imagegen/scripts/remove_chroma_key.js`: local post-processing helper for transparent-image requests.
+- `$CODEX_HOME/skills/.system/imagegen/scripts/remove_chroma_key.js`: local post-processing helper for the chroma-key fallback.

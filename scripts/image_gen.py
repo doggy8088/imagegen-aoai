@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Fallback CLI for explicit image generation or editing with Azure OpenAI GPT Image models.
 
-Used only when the user explicitly opts into CLI fallback mode, or when explicit
-transparent output requires the `gpt-image-1.5` fallback path.
+Used only when the user explicitly opts into CLI fallback mode.
 
 Defaults to an Azure OpenAI image deployment and a structured prompt augmentation workflow.
 """
@@ -22,7 +21,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from io import BytesIO
 
-DEFAULT_MODEL = "gpt-image-2"
+DEFAULT_MODEL = "gpt-image-2.5-flare"
 DEFAULT_AZURE_OPENAI_API_VERSION = "2025-04-01-preview"
 DEFAULT_SIZE = "auto"
 DEFAULT_QUALITY = "medium"
@@ -34,14 +33,21 @@ GPT_IMAGE_MODEL_PREFIX = "gpt-image-"
 
 ALLOWED_LEGACY_SIZES = {"1024x1024", "1536x1024", "1024x1536", "auto"}
 ALLOWED_QUALITIES = {"low", "medium", "high", "auto"}
+# xhigh and max are documented only for gpt-image-2.5-flare and gpt-image-2.5-sunburst.
+GPT_IMAGE_2_5_QUALITIES = {"low", "medium", "high", "xhigh", "max", "auto"}
 ALLOWED_BACKGROUNDS = {"transparent", "opaque", "auto", None}
 ALLOWED_INPUT_FIDELITIES = {"low", "high", None}
 
+# Model rules follow the OpenAI Image API reference and Microsoft Learn "How to use image generation models".
+# Matching is by exact Azure deployment name; other gpt-image-* names get the legacy fixed-size rules.
 GPT_IMAGE_2_MODEL = "gpt-image-2"
-GPT_IMAGE_2_MIN_PIXELS = 655_360
-GPT_IMAGE_2_MAX_PIXELS = 8_294_400
-GPT_IMAGE_2_MAX_EDGE = 3840
-GPT_IMAGE_2_MAX_RATIO = 3.0
+GPT_IMAGE_2_5_MODELS = {"gpt-image-2.5-flare", "gpt-image-2.5-sunburst"}
+FLEXIBLE_SIZE_MODELS = {GPT_IMAGE_2_MODEL, *GPT_IMAGE_2_5_MODELS}
+# Flexible sizes: edges multiples of 16, ratio within 3:1, max edge 3840px, 655,360-8,294,400 total pixels.
+FLEXIBLE_SIZE_MIN_PIXELS = 655_360
+FLEXIBLE_SIZE_MAX_PIXELS = 8_294_400
+FLEXIBLE_SIZE_MAX_EDGE = 3840
+FLEXIBLE_SIZE_MAX_RATIO = 3.0
 
 MAX_IMAGE_BYTES = 50 * 1024 * 1024
 MAX_BATCH_JOBS = 500
@@ -123,12 +129,13 @@ def _check_image_paths(paths: Iterable[str]) -> List[Path]:
     return resolved
 
 
+# Azure OpenAI image output supports only PNG and JPEG; WEBP is not supported.
 def _normalize_output_format(fmt: Optional[str]) -> str:
     if not fmt:
         return DEFAULT_OUTPUT_FORMAT
     fmt = fmt.lower()
-    if fmt not in {"png", "jpeg", "jpg", "webp"}:
-        _die("output-format must be png, jpeg, jpg, or webp.")
+    if fmt not in {"png", "jpeg", "jpg"}:
+        _die("output-format must be png, jpeg, or jpg.")
     return "jpeg" if fmt == "jpg" else fmt
 
 
@@ -139,7 +146,7 @@ def _parse_size(size: str) -> Optional[Tuple[int, int]]:
     return int(match.group(1)), int(match.group(2))
 
 
-def _validate_gpt_image_2_size(size: str) -> None:
+def _validate_flexible_size(size: str, model: str) -> None:
     if size == "auto":
         return
 
@@ -152,21 +159,21 @@ def _validate_gpt_image_2_size(size: str) -> None:
     min_edge = min(width, height)
     total_pixels = width * height
 
-    if max_edge > GPT_IMAGE_2_MAX_EDGE:
-        _die("gpt-image-2 size maximum edge length must be less than or equal to 3840px.")
+    if max_edge > FLEXIBLE_SIZE_MAX_EDGE:
+        _die(f"{model} size maximum edge length must be less than or equal to 3840px.")
     if width % 16 != 0 or height % 16 != 0:
-        _die("gpt-image-2 size width and height must be multiples of 16px.")
-    if max_edge / min_edge > GPT_IMAGE_2_MAX_RATIO:
-        _die("gpt-image-2 size long edge to short edge ratio must not exceed 3:1.")
-    if total_pixels < GPT_IMAGE_2_MIN_PIXELS or total_pixels > GPT_IMAGE_2_MAX_PIXELS:
+        _die(f"{model} size width and height must be multiples of 16px.")
+    if max_edge / min_edge > FLEXIBLE_SIZE_MAX_RATIO:
+        _die(f"{model} size long edge to short edge ratio must not exceed 3:1.")
+    if total_pixels < FLEXIBLE_SIZE_MIN_PIXELS or total_pixels > FLEXIBLE_SIZE_MAX_PIXELS:
         _die(
-            "gpt-image-2 size total pixels must be at least 655,360 and no more than 8,294,400."
+            f"{model} size total pixels must be at least 655,360 and no more than 8,294,400."
         )
 
 
 def _validate_size(size: str, model: str) -> None:
-    if model == GPT_IMAGE_2_MODEL:
-        _validate_gpt_image_2_size(size)
+    if model in FLEXIBLE_SIZE_MODELS:
+        _validate_flexible_size(size, model)
         return
 
     if not model.startswith(GPT_IMAGE_MODEL_PREFIX):
@@ -180,9 +187,12 @@ def _validate_size(size: str, model: str) -> None:
         )
 
 
-def _validate_quality(quality: str) -> None:
-    if quality not in ALLOWED_QUALITIES:
-        _die("quality must be one of low, medium, high, or auto.")
+def _validate_quality(quality: str, model: str) -> None:
+    if model in GPT_IMAGE_2_5_MODELS:
+        if quality not in GPT_IMAGE_2_5_QUALITIES:
+            _die(f"quality must be one of low, medium, high, xhigh, max, or auto for {model}.")
+    elif quality not in ALLOWED_QUALITIES:
+        _die(f"quality must be one of low, medium, high, or auto for {model}.")
 
 
 def _validate_background(background: Optional[str]) -> None:
@@ -201,10 +211,11 @@ def _validate_model(model: str) -> None:
 
 
 def _validate_transparency(background: Optional[str], output_format: str) -> None:
-    if background == "transparent" and output_format not in {"png", "webp"}:
-        _die("transparent background requires output-format png or webp.")
+    if background == "transparent" and output_format != "png":
+        _die("transparent background requires output-format png.")
 
 
+# OpenAI lists gpt-image-2 transparent backgrounds as preview only, and gpt-image-2 rejects input_fidelity.
 def _validate_model_specific_options(
     *,
     model: str,
@@ -215,8 +226,8 @@ def _validate_model_specific_options(
         return
     if background == "transparent":
         _die(
-            "transparent backgrounds are not supported in gpt-image-2, the latest model. "
-            "Use --model gpt-image-1.5 --background transparent --output-format png instead."
+            "transparent backgrounds are only in preview for gpt-image-2. "
+            "Use --model gpt-image-2.5-flare --background transparent --output-format png instead."
         )
     if input_fidelity is not None:
         _die(
@@ -234,7 +245,7 @@ def _validate_generate_payload(payload: Dict[str, Any]) -> None:
     quality = str(payload.get("quality", DEFAULT_QUALITY))
     background = payload.get("background")
     _validate_size(size, model)
-    _validate_quality(quality)
+    _validate_quality(quality, model)
     _validate_background(background)
     _validate_model_specific_options(model=model, background=background)
     oc = payload.get("output_compression")
@@ -1013,7 +1024,7 @@ def main() -> int:
 
     _validate_model(args.model)
     _validate_size(args.size, args.model)
-    _validate_quality(args.quality)
+    _validate_quality(args.quality, args.model)
     _validate_background(args.background)
     _validate_model_specific_options(
         model=args.model,

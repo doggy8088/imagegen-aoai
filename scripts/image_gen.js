@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Blob } from "node:buffer";
 
-const DEFAULT_MODEL = "gpt-image-2";
+const DEFAULT_MODEL = "gpt-image-2.5-flare";
 const DEFAULT_IMAGEGEN_AZURE_OPENAI_API_VERSION = "2025-04-01-preview";
 const DEFAULT_SIZE = "auto";
 const DEFAULT_QUALITY = "medium";
@@ -12,11 +12,19 @@ const DEFAULT_CONCURRENCY = 5;
 const DEFAULT_DOWNSCALE_SUFFIX = "-web";
 const DEFAULT_OUTPUT_PATH = "output/imagegen/output.png";
 const GPT_IMAGE_MODEL_PREFIX = "gpt-image-";
+// Model rules follow the OpenAI Image API reference and Microsoft Learn "How to use image generation models".
+// Matching is by exact Azure deployment name; other gpt-image-* names get the legacy fixed-size rules.
 const GPT_IMAGE_2_MODEL = "gpt-image-2";
-const GPT_IMAGE_2_MIN_PIXELS = 655_360;
-const GPT_IMAGE_2_MAX_PIXELS = 8_294_400;
-const GPT_IMAGE_2_MAX_EDGE = 3840;
-const GPT_IMAGE_2_MAX_RATIO = 3.0;
+const GPT_IMAGE_2_5_MODELS = new Set(["gpt-image-2.5-flare", "gpt-image-2.5-sunburst"]);
+const FLEXIBLE_SIZE_MODELS = new Set([GPT_IMAGE_2_MODEL, ...GPT_IMAGE_2_5_MODELS]);
+// Flexible sizes: edges multiples of 16, ratio within 3:1, max edge 3840px, 655,360-8,294,400 total pixels.
+const FLEXIBLE_SIZE_MIN_PIXELS = 655_360;
+const FLEXIBLE_SIZE_MAX_PIXELS = 8_294_400;
+const FLEXIBLE_SIZE_MAX_EDGE = 3840;
+const FLEXIBLE_SIZE_MAX_RATIO = 3.0;
+// xhigh and max are documented only for gpt-image-2.5-flare and gpt-image-2.5-sunburst.
+const BASE_QUALITIES = ["low", "medium", "high", "auto"];
+const GPT_IMAGE_2_5_QUALITIES = ["low", "medium", "high", "xhigh", "max", "auto"];
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 const MAX_BATCH_JOBS = 500;
 
@@ -76,11 +84,12 @@ function checkImagePaths(paths) {
   });
 }
 
+// Azure OpenAI image output supports only PNG and JPEG; WEBP is not supported.
 function normalizeOutputFormat(fmt) {
   if (!fmt) return DEFAULT_OUTPUT_FORMAT;
   const value = String(fmt).toLowerCase();
-  if (!["png", "jpeg", "jpg", "webp"].includes(value)) {
-    die("output-format must be png, jpeg, jpg, or webp.");
+  if (!["png", "jpeg", "jpg"].includes(value)) {
+    die("output-format must be png, jpeg, or jpg.");
   }
   return value === "jpg" ? "jpeg" : value;
 }
@@ -90,7 +99,7 @@ function parseSize(size) {
   return match ? [Number.parseInt(match[1], 10), Number.parseInt(match[2], 10)] : null;
 }
 
-function validateGptImage2Size(size) {
+function validateFlexibleSize(size, model) {
   if (size === "auto") return;
   const parsed = parseSize(size);
   if (!parsed) die("size must be auto or WIDTHxHEIGHT, for example 1024x1024.");
@@ -98,23 +107,23 @@ function validateGptImage2Size(size) {
   const maxEdge = Math.max(width, height);
   const minEdge = Math.min(width, height);
   const totalPixels = width * height;
-  if (maxEdge > GPT_IMAGE_2_MAX_EDGE) {
-    die("gpt-image-2 size maximum edge length must be less than or equal to 3840px.");
+  if (maxEdge > FLEXIBLE_SIZE_MAX_EDGE) {
+    die(`${model} size maximum edge length must be less than or equal to 3840px.`);
   }
   if (width % 16 !== 0 || height % 16 !== 0) {
-    die("gpt-image-2 size width and height must be multiples of 16px.");
+    die(`${model} size width and height must be multiples of 16px.`);
   }
-  if (maxEdge / minEdge > GPT_IMAGE_2_MAX_RATIO) {
-    die("gpt-image-2 size long edge to short edge ratio must not exceed 3:1.");
+  if (maxEdge / minEdge > FLEXIBLE_SIZE_MAX_RATIO) {
+    die(`${model} size long edge to short edge ratio must not exceed 3:1.`);
   }
-  if (totalPixels < GPT_IMAGE_2_MIN_PIXELS || totalPixels > GPT_IMAGE_2_MAX_PIXELS) {
-    die("gpt-image-2 size total pixels must be at least 655,360 and no more than 8,294,400.");
+  if (totalPixels < FLEXIBLE_SIZE_MIN_PIXELS || totalPixels > FLEXIBLE_SIZE_MAX_PIXELS) {
+    die(`${model} size total pixels must be at least 655,360 and no more than 8,294,400.`);
   }
 }
 
 function validateSize(size, model) {
-  if (model === GPT_IMAGE_2_MODEL) {
-    validateGptImage2Size(size);
+  if (FLEXIBLE_SIZE_MODELS.has(model)) {
+    validateFlexibleSize(size, model);
     return;
   }
   if (!model.startsWith(GPT_IMAGE_MODEL_PREFIX)) {
@@ -126,9 +135,10 @@ function validateSize(size, model) {
   }
 }
 
-function validateQuality(quality) {
-  if (!["low", "medium", "high", "auto"].includes(quality)) {
-    die("quality must be one of low, medium, high, or auto.");
+function validateQuality(quality, model) {
+  const allowed = GPT_IMAGE_2_5_MODELS.has(model) ? GPT_IMAGE_2_5_QUALITIES : BASE_QUALITIES;
+  if (!allowed.includes(quality)) {
+    die(`quality must be one of ${allowed.join(", ")} for ${model}.`);
   }
 }
 
@@ -149,15 +159,16 @@ function validateModel(model) {
 }
 
 function validateTransparency(background, outputFormat) {
-  if (background === "transparent" && !["png", "webp"].includes(outputFormat)) {
-    die("transparent background requires output-format png or webp.");
+  if (background === "transparent" && outputFormat !== "png") {
+    die("transparent background requires output-format png.");
   }
 }
 
+// OpenAI lists gpt-image-2 transparent backgrounds as preview only, and gpt-image-2 rejects input_fidelity.
 function validateModelSpecificOptions({ model, background, inputFidelity = null }) {
   if (model !== GPT_IMAGE_2_MODEL) return;
   if (background === "transparent") {
-    die("transparent backgrounds are not supported in gpt-image-2, the latest model. Use --model gpt-image-1.5 --background transparent --output-format png instead.");
+    die("transparent backgrounds are only in preview for gpt-image-2. Use --model gpt-image-2.5-flare --background transparent --output-format png instead.");
   }
   if (inputFidelity !== null && inputFidelity !== undefined) {
     die("input_fidelity is not supported in gpt-image-2 because image inputs always use high fidelity for this model.");
@@ -170,7 +181,7 @@ function validateGeneratePayload(payload) {
   const n = parseInteger(payload.n ?? 1, "n");
   if (n < 1 || n > 10) die("n must be between 1 and 10");
   validateSize(String(payload.size ?? DEFAULT_SIZE), model);
-  validateQuality(String(payload.quality ?? DEFAULT_QUALITY));
+  validateQuality(String(payload.quality ?? DEFAULT_QUALITY), model);
   validateBackground(payload.background);
   validateModelSpecificOptions({ model, background: payload.background });
   if (payload.output_compression !== undefined && payload.output_compression !== null) {
@@ -299,7 +310,6 @@ async function downscaleImageBytes(imageBytes, { maxDim, outputFormat }) {
   }
   const fmt = outputFormat === "jpg" ? "jpeg" : outputFormat;
   if (fmt === "jpeg") return image.flatten({ background: "#ffffff" }).jpeg().toBuffer();
-  if (fmt === "webp") return image.webp().toBuffer();
   return image.png().toBuffer();
 }
 
@@ -820,7 +830,7 @@ function validateTopLevel(args) {
   if (args.downscaleMaxDim !== undefined && args.downscaleMaxDim < 1) die("--downscale-max-dim must be >= 1");
   validateModel(args.model);
   validateSize(args.size, args.model);
-  validateQuality(args.quality);
+  validateQuality(args.quality, args.model);
   validateBackground(args.background);
   validateModelSpecificOptions({
     model: args.model,
@@ -837,9 +847,9 @@ function printHelp(command = null) {
   --prompt-file PATH
   --n N
   --size SIZE
-  --quality low|medium|high|auto
+  --quality low|medium|high|xhigh|max|auto
   --background transparent|opaque|auto
-  --output-format png|jpeg|jpg|webp
+  --output-format png|jpeg|jpg
   --output-compression N
   --moderation VALUE
   --out PATH

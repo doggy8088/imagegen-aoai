@@ -1,6 +1,6 @@
 # CLI reference (`scripts/image_gen.js`)
 
-This file documents the bundled CLI mode. Use it for image generation/editing through `scripts/image_gen.js` and for API/model controls, including the `gpt-image-1.5` true-transparency path.
+This file documents the bundled CLI mode. Use it for image generation/editing through `scripts/image_gen.js` and for API/model controls, including native transparent backgrounds.
 
 `generate-batch` is a CLI subcommand. It is not a top-level mode of the skill.
 The word `batch` in a user request does not always require `generate-batch`.
@@ -60,11 +60,12 @@ node "$IMAGE_GEN" edit \
 - Use the bundled CLI directly (`node "$IMAGE_GEN" ...`) after activating the correct environment.
 - Do **not** create one-off runners (for example `gen_images.py`) unless the user explicitly asks for a custom wrapper.
 - **Never modify** `scripts/image_gen.js`. If something is missing, ask the user before doing anything else.
-- Do not silently downgrade from CLI `gpt-image-2` to CLI `gpt-image-1.5`; ask first unless the user already explicitly requested `gpt-image-1.5` or `scripts/image_gen.js`.
+- Do not silently switch to a different model or deployment than the default; ask first unless the user already explicitly requested that model.
 
 ## Defaults
-- Model: `gpt-image-2`
-- In Azure OpenAI, `--model` is the image deployment name. It defaults to `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT` when set, otherwise `gpt-image-2`.
+- Model: `gpt-image-2.5-flare`
+- In Azure OpenAI, `--model` is the image deployment name. It defaults to `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT` when set, otherwise `gpt-image-2.5-flare`.
+- Model-specific validation (flexible sizes, `xhigh`/`max` quality, the `gpt-image-2` transparency and `input_fidelity` checks) matches the exact deployment names `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, and `gpt-image-2`. Any other `gpt-image-*` deployment name is validated with the older fixed sizes and `low|medium|high|auto` quality.
 - Supported model family for this CLI: GPT Image models (`gpt-image-*`)
 - Size: `auto`
 - Quality: `medium`
@@ -72,18 +73,18 @@ node "$IMAGE_GEN" edit \
 - Default one-off output path: `output/imagegen/output.png`
 - Background: unspecified unless `--background` is set
 
-## gpt-image-2 size and model guidance
+## gpt-image-2.5-flare size and model guidance
 
-`gpt-image-2` is the default model for new CLI work.
+`gpt-image-2.5-flare` is the default model for new CLI work. Use `gpt-image-2.5-sunburst` when editing precision matters most; ask first unless the user requested it.
 
 - Use `--quality low` for fast drafts, thumbnails, and quick iterations.
-- Use `--quality medium`, `--quality high`, or `--quality auto` for final assets, dense text, diagrams, identity-sensitive edits, and high-resolution outputs.
-- Square images are typically fastest. Use `--size 1024x1024` for quick square drafts.
+- For final assets, compare higher quality settings (`--quality high`, `--quality xhigh`, `--quality max`) to balance detail, latency, and cost. `xhigh` and `max` are accepted only for `gpt-image-2.5-flare` and `gpt-image-2.5-sunburst`.
+- Use `--size 1024x1024` for quick square drafts.
 - If the user asks for 4K-style output, use `--size 3840x2160` for landscape or `--size 2160x3840` for portrait.
-- Do not pass `--input-fidelity` with `gpt-image-2`; this model always uses high fidelity for image inputs.
-- Do not use `--background transparent` with `gpt-image-2`; the default transparent-image workflow uses `gpt-image-2` on a flat chroma-key background plus local removal. Use `gpt-image-1.5` only after the user explicitly confirms the true-transparent path, unless they already requested `gpt-image-1.5` or `scripts/image_gen.js`.
+- The official docs do not describe `--input-fidelity` for the 2.5 models; omit it unless the user asks. Do not pass `--input-fidelity` with `gpt-image-2`; that model always uses high fidelity for image inputs.
+- For transparent output, use `--background transparent --output-format png`. Do not use `--background transparent` with `gpt-image-2`; OpenAI lists its transparency support as preview only and the CLI rejects it.
 
-Popular `gpt-image-2` sizes:
+Popular sizes:
 - `1024x1024`
 - `1536x1024`
 - `1024x1536`
@@ -93,12 +94,13 @@ Popular `gpt-image-2` sizes:
 - `2160x3840`
 - `auto`
 
-`gpt-image-2` size constraints:
+Size constraints for `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, and `gpt-image-2`:
 - max edge `<= 3840px`
 - both edges multiples of `16px`
 - long edge to short edge ratio `<= 3:1`
 - total pixels between `655,360` and `8,294,400`
-- outputs above `2560x1440` total pixels are experimental
+- resolutions above `2560x1440` are experimental
+- the constraints apply only when you specify a size; `size=auto` may return dimensions outside them
 
 Fast draft:
 
@@ -130,25 +132,22 @@ node "$IMAGE_GEN" generate \
   --out output/imagegen/architecture-4k.png
 ```
 
-True transparent request:
-
-Ask for confirmation before using this command unless the user already explicitly requested `gpt-image-1.5` or `scripts/image_gen.js`.
+Transparent request (default path):
 
 ```bash
 node "$IMAGE_GEN" generate \
-  --model "$IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT" \
-  --prompt "A clean product cutout on a transparent background" \
+  --prompt "A ceramic coffee mug as an isolated object on a fully transparent background; no backdrop, no shadow" \
   --background transparent \
   --output-format png \
   --out output/imagegen/product-cutout.png
 ```
 
-When using this path, explain briefly that `gpt-image-2` plus chroma-key removal is the default transparent-image path, but this request needs true model-native transparency. `gpt-image-2` does not support `background=transparent`, so an Azure OpenAI deployment of `gpt-image-1.5` is required.
+Keep the prompt focused on an isolated subject. Prompt instructions take priority over `background=transparent`, so a prompt that describes a backdrop, scene, or background color may produce that background instead of transparency. Use PNG: Azure OpenAI does not support WEBP output, and the CLI accepts only `png`, `jpeg`, or `jpg`. If the deployment does not support transparency or the output fails alpha validation, use the chroma-key fallback in `SKILL.md`.
 
 ## Quality, input fidelity, and masks
 These are explicit CLI controls.
 
-- `--quality` works for `generate`, `edit`, and `generate-batch`: `low|medium|high|auto`
+- `--quality` works for `generate`, `edit`, and `generate-batch`: `low|medium|high|auto`, plus `xhigh|max` for `gpt-image-2.5-flare` and `gpt-image-2.5-sunburst`
 - `--input-fidelity` is **edit-only** and validated as `low|high`; it is not supported for `gpt-image-2`
 - `--mask` is **edit-only**
 
@@ -188,7 +187,7 @@ Set these before live CLI calls:
 ```bash
 export IMAGEGEN_AZURE_OPENAI_ENDPOINT="https://<resource-name>.openai.azure.com"
 export IMAGEGEN_AZURE_OPENAI_API_KEY="<key>"
-export IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT="${IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT:-gpt-image-2}"
+export IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT="${IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT:-gpt-image-2.5-flare}"
 # Optional; defaults to 2025-04-01-preview.
 export IMAGEGEN_AZURE_OPENAI_API_VERSION="2025-04-01-preview"
 ```
@@ -246,8 +245,8 @@ Notes:
 - For many requested deliverable assets, provide one prompt/job per distinct asset and use semantic filenames when possible.
 
 ## CLI notes
-- Supported sizes depend on the model. `gpt-image-2` supports flexible constrained sizes; older GPT Image models support `1024x1024`, `1536x1024`, `1024x1536`, or `auto`.
-- True transparent CLI outputs require `output_format` to be `png` or `webp` and are not supported by `gpt-image-2`.
+- Supported sizes depend on the model. `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, and `gpt-image-2` support flexible constrained sizes; older GPT Image models support `1024x1024`, `1536x1024`, `1024x1536`, or `auto`.
+- Transparent CLI outputs need `--background transparent --output-format png` on Azure OpenAI. The CLI rejects `--background transparent` with `gpt-image-2`.
 - `--prompt-file`, `--output-compression`, `--moderation`, `--max-attempts`, `--fail-fast`, `--force`, and `--no-augment` are supported.
 - This CLI is intended for GPT Image models. Do not assume older non-GPT image-model behavior applies here.
 
@@ -255,4 +254,4 @@ Notes:
 - API parameter quick reference for CLI mode: `references/image-api.md`
 - Prompt examples shared across both top-level modes: `references/sample-prompts.md`
 - Network/sandbox notes for CLI mode: `references/codex-network.md`
-- Built-in-first transparent image workflow: `SKILL.md` and `$CODEX_HOME/skills/.system/imagegen/scripts/remove_chroma_key.js`
+- Transparent image workflow and chroma-key fallback: `SKILL.md` and `$CODEX_HOME/skills/.system/imagegen/scripts/remove_chroma_key.js`

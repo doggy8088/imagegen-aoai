@@ -11,14 +11,14 @@ When adapting a user's prompt:
 
 The labeled lines are prompt scaffolding, not a closed schema. `Asset type` and `Input images` are prompt-only scaffolding; the CLI does not expose them as dedicated flags.
 
-Execution details such as CLI flags, `quality`, `input_fidelity`, masks, output formats, and local output paths are handled by `scripts/image_gen.js`. For transparent images, prompt for a flat chroma-key background and remove it locally with `node "${CODEX_HOME:-$HOME/.codex}/skills/.system/imagegen/scripts/remove_chroma_key.js"`; use `gpt-image-1.5 --background transparent` only when the user explicitly requests or confirms true CLI transparency.
+Execution details such as CLI flags, `quality`, `input_fidelity`, masks, output formats, and local output paths are handled by `scripts/image_gen.js`. For transparent images, use `--background transparent --output-format png` and prompt for an isolated subject with no backdrop; if the deployment does not support transparency or the output fails validation, prompt for a flat chroma-key background and remove it locally with `node "${CODEX_HOME:-$HOME/.codex}/skills/.system/imagegen/scripts/remove_chroma_key.js"`.
 
 CLI model notes:
-- `gpt-image-2` is the CLI default for new workflows.
-- `gpt-image-2` supports `quality` values `low`, `medium`, `high`, and `auto`.
-- For 4K-style `gpt-image-2` output, use `3840x2160` or `2160x3840`.
-- If transparent output needs true CLI transparency, ask before using `gpt-image-1.5` unless the user already explicitly requested `gpt-image-1.5` or `scripts/image_gen.js`. Explain that chroma-key removal is the default path, but `gpt-image-2` does not support `background=transparent`.
-- Do not set `input_fidelity` with `gpt-image-2`; image inputs already use high fidelity.
+- `gpt-image-2.5-flare` is the CLI default for new workflows.
+- `gpt-image-2.5-flare` supports `quality` values `low`, `medium`, `high`, `xhigh`, `max`, and `auto`.
+- For 4K-style output, use `3840x2160` or `2160x3840`.
+- `gpt-image-2.5-flare` supports `background=transparent`; use it with `output_format=png`.
+- Do not set `input_fidelity` with `gpt-image-2`; image inputs already use high fidelity. The official docs do not describe `input_fidelity` for the 2.5 models.
 
 For prompting principles (structure, specificity, invariants, iteration), see `references/prompting.md`.
 
@@ -388,12 +388,13 @@ Constraints: preserve subject identity, geometry, camera angle, and composition;
 ```
 Use case: background-extraction
 Input images: Image 1: product photo
-Primary request: isolate the product on a clean transparent background
-Scene/backdrop: perfectly flat solid #00ff00 chroma-key background for local background removal
-Constraints: background must be one uniform color with no shadows, gradients, texture, reflections, floor plane, or lighting variation; crisp silhouette; generous padding; no halos or fringing; preserve label text exactly; no restyling; do not use #00ff00 anywhere in the subject
+Primary request: isolate the product as an object on a fully transparent background
+Constraints: no backdrop, no rectangle, no plinth, no floor plane, no cast shadow, no reflection; crisp silhouette; generous padding; no halos or fringing; preserve label text exactly; no restyling
 ```
 
-Post-process note: after chroma-key generation, run `node "${CODEX_HOME:-$HOME/.codex}/skills/.system/imagegen/scripts/remove_chroma_key.js" --input <source> --out <final.png> --auto-key border --soft-matte --transparent-threshold 12 --opaque-threshold 220 --despill`. Ask before using CLI `gpt-image-1.5 --background transparent --output-format png` for true/native transparency, failed chroma-key validation, or complex subjects such as hair, fur, glass, smoke, liquids, translucent materials, reflections, or soft shadows, unless the user already explicitly requested `gpt-image-1.5` or `scripts/image_gen.js`.
+Execution note: run with `--background transparent --output-format png`, then validate the alpha channel and transparent corners.
+
+Chroma-key fallback (only when the deployment does not support transparency or native output fails validation): replace the constraints with `Scene/backdrop: perfectly flat solid #00ff00 chroma-key background for local background removal` and `Constraints: background must be one uniform color with no shadows, gradients, texture, reflections, floor plane, or lighting variation; crisp silhouette; generous padding; no halos or fringing; preserve label text exactly; no restyling; do not use #00ff00 anywhere in the subject`, generate without `--background transparent`, then run `node "${CODEX_HOME:-$HOME/.codex}/skills/.system/imagegen/scripts/remove_chroma_key.js" --input <source> --out <final.png> --auto-key border --soft-matte --transparent-threshold 12 --opaque-threshold 220 --despill`.
 
 ### style-transfer
 ```
