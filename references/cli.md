@@ -164,6 +164,7 @@ node "$IMAGE_GEN" edit \
 ```
 
 Mask notes:
+- `edit` accepts PNG, JPEG, and WebP input images. The format is determined by file extension (`.png`, `.jpg`, `.jpeg`, `.webp`); other extensions fail before the API is called.
 - For multi-image edits, pass repeated `--image` flags. Their order is meaningful, so describe each image by index and role in the prompt.
 - The CLI accepts a single `--mask`.
 - Image and mask must be the same size and format and each under 50MB.

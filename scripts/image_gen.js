@@ -76,10 +76,28 @@ function readPrompt(prompt, promptFile) {
   die("Missing prompt. Use --prompt or --prompt-file.");
 }
 
+const IMAGE_MIME_TYPES = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+};
+
+function imageMimeType(filePath) {
+  const type = IMAGE_MIME_TYPES[path.extname(filePath).toLowerCase()];
+  if (!type) die(`Unsupported image format (use .png, .jpg, .jpeg, or .webp): ${filePath}`);
+  return type;
+}
+
+function imageBlob(filePath) {
+  return new Blob([fs.readFileSync(filePath)], { type: imageMimeType(filePath) });
+}
+
 function checkImagePaths(paths) {
   return paths.map((raw) => {
     if (!fs.existsSync(raw)) die(`Image file not found: ${raw}`);
     if (fs.statSync(raw).size > MAX_IMAGE_BYTES) warn(`Image exceeds 50MB limit: ${raw}`);
+    imageMimeType(raw);
     return raw;
   });
 }
@@ -446,10 +464,11 @@ async function callEdit(payload, imagePaths, maskPath) {
   for (const [key, value] of Object.entries(payload)) {
     if (key !== "model" && value !== undefined && value !== null) form.append(key, String(value));
   }
+  const imageField = imagePaths.length > 1 ? "image[]" : "image";
   for (const imagePath of imagePaths) {
-    form.append("image", new Blob([fs.readFileSync(imagePath)]), path.basename(imagePath));
+    form.append(imageField, imageBlob(imagePath), path.basename(imagePath));
   }
-  if (maskPath) form.append("mask", new Blob([fs.readFileSync(maskPath)]), path.basename(maskPath));
+  if (maskPath) form.append("mask", imageBlob(maskPath), path.basename(maskPath));
   return azureFetch(azureEndpoint("images/edits", payload.model), { method: "POST", body: form });
 }
 
@@ -621,6 +640,7 @@ async function edit(args) {
     if (!fs.existsSync(maskPath)) die(`Mask file not found: ${maskPath}`);
     if (path.extname(maskPath).toLowerCase() !== ".png") warn(`Mask should be a PNG with an alpha channel: ${maskPath}`);
     if (fs.statSync(maskPath).size > MAX_IMAGE_BYTES) warn(`Mask exceeds 50MB limit: ${maskPath}`);
+    imageMimeType(maskPath);
   } else {
     maskPath = null;
   }
