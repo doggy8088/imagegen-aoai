@@ -1,0 +1,138 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+// image_gen.js runs its CLI on load, so it is tested as a child process instead of being imported.
+const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), "image_gen.js");
+const OUTPUT_BYTES = Buffer.from("fake image output");
+
+function tempDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "image-gen-test-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function writeFiles(dir, names) {
+  return names.map((name) => {
+    const filePath = path.join(dir, name);
+    fs.writeFileSync(filePath, `content of ${name}`);
+    return filePath;
+  });
+}
+
+async function startFakeAzure(t) {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on("data", (chunk) => chunks.push(chunk));
+    req.on("end", () => {
+      requests.push({ method: req.method, url: req.url, headers: req.headers, body: Buffer.concat(chunks) });
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ data: [{ b64_json: OUTPUT_BYTES.toString("base64") }] }));
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  t.after(() => new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+  return { endpoint: `http://127.0.0.1:${server.address().port}`, requests };
+}
+
+function runEdit(endpoint, args) {
+  const env = {
+    ...process.env,
+    IMAGEGEN_AZURE_OPENAI_ENDPOINT: endpoint,
+    IMAGEGEN_AZURE_OPENAI_API_KEY: "fake-key",
+  };
+  delete env.IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT;
+  delete env.IMAGEGEN_AZURE_OPENAI_API_VERSION;
+  delete env.OPENAI_API_VERSION;
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [CLI, "edit", "--prompt", "test", ...args], {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 30_000,
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (chunk) => { stdout += chunk; });
+    child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
+    child.once("error", reject);
+    child.once("close", (code) => resolve({ code, stdout, stderr }));
+  });
+}
+
+async function uploadedFiles(request) {
+  const form = await new Response(request.body, { headers: request.headers }).formData();
+  const files = [];
+  for (const [field, value] of form) {
+    if (typeof value === "string") continue;
+    files.push({ field, type: value.type, name: value.name, content: await value.text() });
+  }
+  return files;
+}
+
+async function editAndReadUpload(t, { images, mask }) {
+  const dir = tempDir(t);
+  const { endpoint, requests } = await startFakeAzure(t);
+  const out = path.join(dir, "out", "result.png");
+  const args = writeFiles(dir, images).flatMap((filePath) => ["--image", filePath]);
+  if (mask) args.push("--mask", ...writeFiles(dir, [mask]));
+
+  const result = await runEdit(endpoint, [...args, "--out", out]);
+
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].method, "POST");
+  assert.match(requests[0].url, /\/images\/edits\?/);
+  assert.deepEqual(fs.readFileSync(out), OUTPUT_BYTES);
+  return uploadedFiles(requests[0]);
+}
+
+function expectedFile(field, type, name) {
+  return { field, type, name, content: `content of ${name}` };
+}
+
+test("edit sends a single image as image with its MIME type", async (t) => {
+  const files = await editAndReadUpload(t, { images: ["one.png"] });
+  assert.deepEqual(files, [expectedFile("image", "image/png", "one.png")]);
+});
+
+test("edit sends multiple images as image[] with MIME types from their extensions", async (t) => {
+  const files = await editAndReadUpload(t, { images: ["a.png", "b.JPG", "c.jpeg", "d.webp"] });
+  assert.deepEqual(files, [
+    expectedFile("image[]", "image/png", "a.png"),
+    expectedFile("image[]", "image/jpeg", "b.JPG"),
+    expectedFile("image[]", "image/jpeg", "c.jpeg"),
+    expectedFile("image[]", "image/webp", "d.webp"),
+  ]);
+});
+
+test("edit sends the mask as mask with type image/png", async (t) => {
+  const files = await editAndReadUpload(t, { images: ["one.png"], mask: "mask.png" });
+  assert.deepEqual(files, [
+    expectedFile("image", "image/png", "one.png"),
+    expectedFile("mask", "image/png", "mask.png"),
+  ]);
+});
+
+test("edit rejects an unsupported image extension before sending a request", async (t) => {
+  const dir = tempDir(t);
+  const { endpoint, requests } = await startFakeAzure(t);
+  const [gif] = writeFiles(dir, ["animation.gif"]);
+
+  const result = await runEdit(endpoint, ["--image", gif, "--out", path.join(dir, "result.png")]);
+
+  assert.equal(requests.length, 0, "no request should be sent");
+  assert.notEqual(result.code, 0);
+  assert.match(result.stderr, /Unsupported image format/);
+});
