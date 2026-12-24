@@ -79,23 +79,28 @@ def _dependency_hint(package: str, *, upgrade: bool = False) -> str:
     )
 
 
+def _azure_env(name: str) -> Optional[str]:
+    """Read IMAGEGEN_<name>, as image_gen.js does, then fall back to the unprefixed name."""
+    return os.getenv(f"IMAGEGEN_{name}") or os.getenv(name)
+
+
 def _azure_api_version() -> str:
     return (
-        os.getenv("AZURE_OPENAI_API_VERSION")
+        _azure_env("AZURE_OPENAI_API_VERSION")
         or os.getenv("OPENAI_API_VERSION")
         or DEFAULT_AZURE_OPENAI_API_VERSION
     )
 
 
 def _default_model() -> str:
-    return os.getenv("AZURE_OPENAI_IMAGE_DEPLOYMENT") or DEFAULT_MODEL
+    return _azure_env("AZURE_OPENAI_IMAGE_DEPLOYMENT") or DEFAULT_MODEL
 
 
 def _ensure_api_key(dry_run: bool) -> None:
     missing = [
-        name
+        f"IMAGEGEN_{name}"
         for name in ("AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY")
-        if not os.getenv(name)
+        if not _azure_env(name)
     ]
     if not missing:
         print(
@@ -464,8 +469,8 @@ def _create_client():
     except ImportError:
         _die(f"openai SDK not installed in the active environment. {_dependency_hint('openai')}")
     return AzureOpenAI(
-        azure_endpoint=os.environ["AZURE_OPENAI_ENDPOINT"],
-        api_key=os.environ["AZURE_OPENAI_API_KEY"],
+        azure_endpoint=_azure_env("AZURE_OPENAI_ENDPOINT"),
+        api_key=_azure_env("AZURE_OPENAI_API_KEY"),
         api_version=_azure_api_version(),
     )
 
@@ -485,8 +490,8 @@ def _create_async_client():
             f"{_dependency_hint('openai', upgrade=True)}"
         )
     return AsyncAzureOpenAI(
-        azure_endpoint=os.environ["AZURE_OPENAI_ENDPOINT"],
-        api_key=os.environ["AZURE_OPENAI_API_KEY"],
+        azure_endpoint=_azure_env("AZURE_OPENAI_ENDPOINT"),
+        api_key=_azure_env("AZURE_OPENAI_API_KEY"),
         api_version=_azure_api_version(),
     )
 

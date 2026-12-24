@@ -65,6 +65,7 @@ For 4K-style output, use `3840x2160` or `2160x3840`.
 - Client: `AzureOpenAI(...)` / `AsyncAzureOpenAI(...)` from the `openai` Python package.
 - Required environment: `IMAGEGEN_AZURE_OPENAI_ENDPOINT` and `IMAGEGEN_AZURE_OPENAI_API_KEY`.
 - Optional environment: `IMAGEGEN_AZURE_OPENAI_API_VERSION` (defaults to `2025-04-01-preview`) and `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT` (defaults to `gpt-image-2.6-flare`).
+- `scripts/image_gen.py` reads the same variables and falls back to the names without the `IMAGEGEN_` prefix.
 - In Azure OpenAI, the `model` parameter is the image deployment name. It can be supplied with `--model` or defaulted from `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`, falling back to `gpt-image-2.6-flare`.
 
 ## Endpoints
