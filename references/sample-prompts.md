@@ -14,11 +14,11 @@ The labeled lines are prompt scaffolding, not a closed schema. `Asset type` and 
 Execution details such as CLI flags, `quality`, `input_fidelity`, masks, output formats, and local output paths are handled by `scripts/image_gen.js`. For transparent images, use `--background transparent --output-format png` and prompt for an isolated subject with no backdrop; if the deployment does not support transparency or the output fails validation, prompt for a flat chroma-key background and remove it locally with `node "${CODEX_HOME:-$HOME/.codex}/skills/.system/imagegen/scripts/remove_chroma_key.js"`.
 
 CLI model notes:
-- `gpt-image-2.5-flare` is the CLI default for new workflows.
-- `gpt-image-2.5-flare` supports `quality` values `low`, `medium`, `high`, `xhigh`, `max`, and `auto`.
+- `gpt-image-2.6-flare` is the CLI default for new workflows.
+- `gpt-image-2.6-flare` supports `quality` values `low`, `medium`, `high`, `xhigh`, `max`, and `auto`.
 - For 4K-style output, use `3840x2160` or `2160x3840`.
-- `gpt-image-2.5-flare` supports `background=transparent`; use it with `output_format=png`.
-- Do not set `input_fidelity` with `gpt-image-2`; image inputs already use high fidelity. The official docs do not describe `input_fidelity` for the 2.5 models.
+- `gpt-image-2.6-flare` supports `background=transparent`; use it with `output_format=png`.
+- OpenAI documents `input_fidelity` as a legacy control and says to omit it for GPT Image 2 and later.
 
 For prompting principles (structure, specificity, invariants, iteration), see `references/prompting.md`.
 

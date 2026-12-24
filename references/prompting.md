@@ -71,7 +71,7 @@ Do not add:
 - Prefer one targeted follow-up at a time over rewriting the whole prompt.
 
 ## Transparent images
-- Use native transparency first: `--background transparent --output-format png` with the default `gpt-image-2.5-flare` (or `gpt-image-2.5-sunburst`).
+- Use native transparency first: `--background transparent --output-format png` with the default `gpt-image-2.6-flare` (or `gpt-image-2.6-sunburst`, or either GPT Image 2.5 model).
 - Prompt instructions take priority over `background=transparent`. Describe an isolated subject and explicitly request a fully transparent background; do not describe a backdrop, scene, background color, plinth, or floor.
 - Prohibit cast shadows, reflections, rectangles, and watermarks; ask for generous padding and preserved fine edges.
 - Validate that the output has an alpha channel, transparent corners, and a substantial share of fully transparent pixels.
@@ -84,8 +84,8 @@ Do not add:
 ## CLI execution controls
 - `quality`, `input_fidelity`, explicit masks, output format, and output paths are CLI execution controls.
 - See `references/cli.md` and `references/image-api.md` for those controls.
-- In CLI mode, `gpt-image-2.5-flare` is the default. It supports `quality=low|medium|high|xhigh|max|auto`; use `low` for fast drafts and thumbnails, and compare higher settings for final assets.
-- The official docs do not describe `input_fidelity` for the 2.5 models; omit it unless the user asks. `gpt-image-2` always uses high fidelity for image inputs, so do not set `input_fidelity` with that model.
+- In CLI mode, `gpt-image-2.6-flare` is the default. It supports `quality=low|medium|high|xhigh|max|auto`; use `low` for fast drafts and thumbnails, and compare higher settings for final assets.
+- OpenAI documents `input_fidelity` as a legacy control and says to omit it for GPT Image 2 and later; omit it unless the user asks. The CLI rejects it for `gpt-image-2`.
 - For transparent output, use `--background transparent --output-format png`. The CLI rejects it for `gpt-image-2`, where OpenAI lists transparency as preview only.
 - If the user asks for 4K-style output, use `3840x2160` for landscape or `2160x3840` for portrait.
 

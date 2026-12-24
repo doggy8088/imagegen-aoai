@@ -63,9 +63,9 @@ node "$IMAGE_GEN" edit \
 - Do not silently switch to a different model or deployment than the default; ask first unless the user already explicitly requested that model.
 
 ## Defaults
-- Model: `gpt-image-2.5-flare`
-- In Azure OpenAI, `--model` is the image deployment name. It defaults to `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT` when set, otherwise `gpt-image-2.5-flare`.
-- Model-specific validation (flexible sizes, `xhigh`/`max` quality, the `gpt-image-2` transparency and `input_fidelity` checks) matches the exact deployment names `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, and `gpt-image-2`. Any other `gpt-image-*` deployment name is validated with the older fixed sizes and `low|medium|high|auto` quality.
+- Model: `gpt-image-2.6-flare`
+- In Azure OpenAI, `--model` is the image deployment name. It defaults to `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT` when set, otherwise `gpt-image-2.6-flare`.
+- Model-specific validation (flexible sizes, `xhigh`/`max` quality, the `gpt-image-2` transparency and `input_fidelity` checks) matches the exact deployment names `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst`, `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, and `gpt-image-2`. Any other `gpt-image-*` deployment name is validated with the older fixed sizes and `low|medium|high|auto` quality.
 - Supported model family for this CLI: GPT Image models (`gpt-image-*`)
 - Size: `auto`
 - Quality: `medium`
@@ -73,15 +73,16 @@ node "$IMAGE_GEN" edit \
 - Default one-off output path: `output/imagegen/output.png`
 - Background: unspecified unless `--background` is set
 
-## gpt-image-2.5-flare size and model guidance
+## gpt-image-2.6-flare size and model guidance
 
-`gpt-image-2.5-flare` is the default model for new CLI work. Use `gpt-image-2.5-sunburst` when editing precision matters most; ask first unless the user requested it.
+`gpt-image-2.6-flare` is the default model for new CLI work. Use `gpt-image-2.6-sunburst` when fine detail or editing precision matters most; ask first unless the user requested it. To keep using GPT Image 2.5, pass `--model gpt-image-2.5-flare` or set `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`.
 
 - Use `--quality low` for fast drafts, thumbnails, and quick iterations.
-- For final assets, compare higher quality settings (`--quality high`, `--quality xhigh`, `--quality max`) to balance detail, latency, and cost. `xhigh` and `max` are accepted only for `gpt-image-2.5-flare` and `gpt-image-2.5-sunburst`.
+- For final assets, compare higher quality settings (`--quality high`, `--quality xhigh`, `--quality max`) to balance detail, latency, and cost. `xhigh` and `max` are accepted only for the GPT Image 2.6 and 2.5 Flare and Sunburst models.
+- At `low` and `medium` quality, GPT Image 2.6 uses more output tokens per image than 2.5; see the cost table in [image-api.md](image-api.md).
 - Use `--size 1024x1024` for quick square drafts.
 - If the user asks for 4K-style output, use `--size 3840x2160` for landscape or `--size 2160x3840` for portrait.
-- The official docs do not describe `--input-fidelity` for the 2.5 models; omit it unless the user asks. Do not pass `--input-fidelity` with `gpt-image-2`; that model always uses high fidelity for image inputs.
+- OpenAI documents `--input-fidelity` as a legacy control and says to omit it for GPT Image 2 and later; omit it unless the user asks. The CLI rejects it for `gpt-image-2`; that model always uses high fidelity for image inputs.
 - For transparent output, use `--background transparent --output-format png`. Do not use `--background transparent` with `gpt-image-2`; OpenAI lists its transparency support as preview only and the CLI rejects it.
 
 Popular sizes:
@@ -94,12 +95,12 @@ Popular sizes:
 - `2160x3840`
 - `auto`
 
-Size constraints for `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, and `gpt-image-2`:
+Size constraints for the GPT Image 2.6 and 2.5 Flare and Sunburst models and `gpt-image-2`:
 - max edge `<= 3840px`
 - both edges multiples of `16px`
 - long edge to short edge ratio `<= 3:1`
 - total pixels between `655,360` and `8,294,400`
-- resolutions above `2560x1440` are experimental
+- resolutions above `2560x1440` are documented as experimental for GPT Image 2.5
 - the constraints apply only when you specify a size; `size=auto` may return dimensions outside them
 
 Fast draft:
@@ -147,7 +148,7 @@ Keep the prompt focused on an isolated subject. Prompt instructions take priorit
 ## Quality, input fidelity, and masks
 These are explicit CLI controls.
 
-- `--quality` works for `generate`, `edit`, and `generate-batch`: `low|medium|high|auto`, plus `xhigh|max` for `gpt-image-2.5-flare` and `gpt-image-2.5-sunburst`
+- `--quality` works for `generate`, `edit`, and `generate-batch`: `low|medium|high|auto`, plus `xhigh|max` for the GPT Image 2.6 and 2.5 Flare and Sunburst models
 - `--input-fidelity` is **edit-only** and validated as `low|high`; it is not supported for `gpt-image-2`
 - `--mask` is **edit-only**
 
@@ -188,7 +189,7 @@ Set these before live CLI calls:
 ```bash
 export IMAGEGEN_AZURE_OPENAI_ENDPOINT="https://<resource-name>.openai.azure.com"
 export IMAGEGEN_AZURE_OPENAI_API_KEY="<key>"
-export IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT="${IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT:-gpt-image-2.5-flare}"
+export IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT="${IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT:-gpt-image-2.6-flare}"
 # Optional; defaults to 2025-04-01-preview.
 export IMAGEGEN_AZURE_OPENAI_API_VERSION="2025-04-01-preview"
 ```
@@ -246,7 +247,7 @@ Notes:
 - For many requested deliverable assets, provide one prompt/job per distinct asset and use semantic filenames when possible.
 
 ## CLI notes
-- Supported sizes depend on the model. `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst`, and `gpt-image-2` support flexible constrained sizes; older GPT Image models support `1024x1024`, `1536x1024`, `1024x1536`, or `auto`.
+- Supported sizes depend on the model. The GPT Image 2.6 and 2.5 Flare and Sunburst models and `gpt-image-2` support flexible constrained sizes; older GPT Image models support `1024x1024`, `1536x1024`, `1024x1536`, or `auto`.
 - Transparent CLI outputs need `--background transparent --output-format png` on Azure OpenAI. The CLI rejects `--background transparent` with `gpt-image-2`.
 - `--prompt-file`, `--output-compression`, `--moderation`, `--max-attempts`, `--fail-fast`, `--force`, and `--no-augment` are supported.
 - This CLI is intended for GPT Image models. Do not assume older non-GPT image-model behavior applies here.

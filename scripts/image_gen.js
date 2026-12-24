@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Blob } from "node:buffer";
 
-const DEFAULT_MODEL = "gpt-image-2.5-flare";
+const DEFAULT_MODEL = "gpt-image-2.6-flare";
 const DEFAULT_IMAGEGEN_AZURE_OPENAI_API_VERSION = "2025-04-01-preview";
 const DEFAULT_SIZE = "auto";
 const DEFAULT_QUALITY = "medium";
@@ -15,16 +15,21 @@ const GPT_IMAGE_MODEL_PREFIX = "gpt-image-";
 // Model rules follow the OpenAI Image API reference and Microsoft Learn "How to use image generation models".
 // Matching is by exact Azure deployment name; other gpt-image-* names get the legacy fixed-size rules.
 const GPT_IMAGE_2_MODEL = "gpt-image-2";
-const GPT_IMAGE_2_5_MODELS = new Set(["gpt-image-2.5-flare", "gpt-image-2.5-sunburst"]);
-const FLEXIBLE_SIZE_MODELS = new Set([GPT_IMAGE_2_MODEL, ...GPT_IMAGE_2_5_MODELS]);
+const FLARE_SUNBURST_MODELS = new Set([
+  "gpt-image-2.6-flare",
+  "gpt-image-2.6-sunburst",
+  "gpt-image-2.5-flare",
+  "gpt-image-2.5-sunburst",
+]);
+const FLEXIBLE_SIZE_MODELS = new Set([GPT_IMAGE_2_MODEL, ...FLARE_SUNBURST_MODELS]);
 // Flexible sizes: edges multiples of 16, ratio within 3:1, max edge 3840px, 655,360-8,294,400 total pixels.
 const FLEXIBLE_SIZE_MIN_PIXELS = 655_360;
 const FLEXIBLE_SIZE_MAX_PIXELS = 8_294_400;
 const FLEXIBLE_SIZE_MAX_EDGE = 3840;
 const FLEXIBLE_SIZE_MAX_RATIO = 3.0;
-// xhigh and max are documented only for gpt-image-2.5-flare and gpt-image-2.5-sunburst.
+// xhigh and max are documented only for the GPT Image 2.5 and 2.6 Flare and Sunburst models.
 const BASE_QUALITIES = ["low", "medium", "high", "auto"];
-const GPT_IMAGE_2_5_QUALITIES = ["low", "medium", "high", "xhigh", "max", "auto"];
+const FLARE_SUNBURST_QUALITIES = ["low", "medium", "high", "xhigh", "max", "auto"];
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 const MAX_BATCH_JOBS = 500;
 
@@ -154,7 +159,7 @@ function validateSize(size, model) {
 }
 
 function validateQuality(quality, model) {
-  const allowed = GPT_IMAGE_2_5_MODELS.has(model) ? GPT_IMAGE_2_5_QUALITIES : BASE_QUALITIES;
+  const allowed = FLARE_SUNBURST_MODELS.has(model) ? FLARE_SUNBURST_QUALITIES : BASE_QUALITIES;
   if (!allowed.includes(quality)) {
     die(`quality must be one of ${allowed.join(", ")} for ${model}.`);
   }
@@ -186,7 +191,7 @@ function validateTransparency(background, outputFormat) {
 function validateModelSpecificOptions({ model, background, inputFidelity = null }) {
   if (model !== GPT_IMAGE_2_MODEL) return;
   if (background === "transparent") {
-    die("transparent backgrounds are only in preview for gpt-image-2. Use --model gpt-image-2.5-flare --background transparent --output-format png instead.");
+    die("transparent backgrounds are only in preview for gpt-image-2. Use --model gpt-image-2.6-flare --background transparent --output-format png instead.");
   }
   if (inputFidelity !== null && inputFidelity !== undefined) {
     die("input_fidelity is not supported in gpt-image-2 because image inputs always use high fidelity for this model.");

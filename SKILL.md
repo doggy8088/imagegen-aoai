@@ -19,8 +19,8 @@ The CLI exposes three subcommands:
 
 Rules:
 - Use `scripts/image_gen.js` for normal image generation and editing requests.
-- If the user explicitly asks for a transparent image/background, use model-native transparency first: run the CLI with the default `gpt-image-2.5-flare` model plus `--background transparent --output-format png`, then validate the alpha result.
-- Never silently switch the CLI to a different model or deployment than the default (`IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT` or `gpt-image-2.5-flare`). Ask the user first, unless the user has already explicitly requested that model.
+- If the user explicitly asks for a transparent image/background, use model-native transparency first: run the CLI with the default `gpt-image-2.6-flare` model plus `--background transparent --output-format png`, then validate the alpha result.
+- Never silently switch the CLI to a different model or deployment than the default (`IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT` or `gpt-image-2.6-flare`). Ask the user first, unless the user has already explicitly requested that model.
 - Use the chroma-key fallback only when the selected deployment does not support `background=transparent` (for example `gpt-image-2`, where OpenAI lists transparency as preview only and the CLI rejects it) or when native transparent output fails validation. Tell the user when you switch to the fallback.
 - The word `batch` by itself does not require `generate-batch`. Use `generate-batch` when a multi-asset request is naturally represented as a JSONL batch; otherwise run individual CLI commands.
 - Live API calls require Azure OpenAI credentials and network access.
@@ -94,7 +94,7 @@ Assume the user wants a new image unless they clearly ask to change an existing 
 9. Augment the prompt based on specificity:
    - If the user's prompt is already specific and detailed, normalize it into a clear spec without adding creative requirements.
    - If the user's prompt is generic, add tasteful augmentation only when it materially improves output quality.
-10. Use `scripts/image_gen.js` with `gpt-image-2.5-flare` by default.
+10. Use `scripts/image_gen.js` with `gpt-image-2.6-flare` by default.
 11. For transparent-output requests, follow the transparent image guidance below: generate with `--background transparent --output-format png` and validate the alpha result before using it. Use the chroma-key fallback only if native transparency is unavailable or fails validation.
 12. Inspect outputs and validate: subject, style, composition, text accuracy, and invariants/avoid items.
 13. Iterate with a single targeted change, then re-check.
@@ -106,7 +106,7 @@ Assume the user wants a new image unless they clearly ask to change an existing 
 
 ## Transparent image requests
 
-The default model `gpt-image-2.5-flare` (and `gpt-image-2.5-sunburst`) supports model-native transparent backgrounds, so transparent-image requests use `background=transparent` first. Generating the alpha channel directly preserves fine edges such as glass, thin fibers, and translucent materials that background-removal tools can clip, halo, or flatten.
+The default model `gpt-image-2.6-flare` (and the other GPT Image 2.6 and 2.5 Flare and Sunburst models) supports model-native transparent backgrounds, so transparent-image requests use `background=transparent` first. Generating the alpha channel directly preserves fine edges such as glass, thin fibers, and translucent materials that background-removal tools can clip, halo, or flatten.
 
 Default sequence:
 1. Run `scripts/image_gen.js generate` (or `edit`) with `--background transparent --output-format png`. Azure OpenAI supports only PNG and JPEG output (WEBP is not supported, so the CLI rejects it), and transparency requires PNG.
@@ -281,17 +281,18 @@ Copy/paste specs shared by both modes: `references/sample-prompts.md`.
 ## Guidance by asset type
 Asset-type templates (website assets, game assets, wireframes, logo) are consolidated in `references/sample-prompts.md`.
 
-## gpt-image-2.5-flare CLI guidance
+## gpt-image-2.6-flare CLI guidance
 
-The CLI defaults to `gpt-image-2.5-flare`, the fastest GPT Image 2.5 model for high-quality everyday generation. `gpt-image-2.5-sunburst` is the higher-precision option for workflows where editing precision matters most; ask before switching to it unless the user requested it.
+The CLI defaults to `gpt-image-2.6-flare`, the GPT Image 2.6 model for fast iteration. `gpt-image-2.6-sunburst` is the option for fine detail and workflows where editing precision matters most; ask before switching to it unless the user requested it. `gpt-image-2.5-flare` and `gpt-image-2.5-sunburst` remain available through `--model`.
 
-- `gpt-image-2.5-flare` and `gpt-image-2.5-sunburst` support `background=transparent`; use it with `--output-format png`.
-- `gpt-image-2.5-flare` and `gpt-image-2.5-sunburst` support `quality` values `low`, `medium`, `high`, `xhigh`, `max`, and `auto`. `gpt-image-2` supports only `low`, `medium`, `high`, and `auto`.
+- GPT Image 2.6 and 2.5 Flare and Sunburst support `background=transparent`; use it with `--output-format png`.
+- GPT Image 2.6 and 2.5 Flare and Sunburst support `quality` values `low`, `medium`, `high`, `xhigh`, `max`, and `auto`. `gpt-image-2` supports only `low`, `medium`, `high`, and `auto`.
 - Use `quality low` for fast drafts, thumbnails, and quick iterations. For final assets, compare higher quality settings (`high`, `xhigh`, `max`) to balance detail, latency, and cost.
-- The official docs do not describe `input_fidelity` for the 2.5 models; omit it unless the user asks. Do not set `input_fidelity` with `gpt-image-2`, which always uses high fidelity for image inputs.
+- At `low` and `medium` quality, GPT Image 2.6 uses more output tokens per image than 2.5; see the cost table in `references/image-api.md`.
+- OpenAI documents `input_fidelity` as a legacy control and says to omit it for GPT Image 2 and later; omit it unless the user asks. The CLI rejects it for `gpt-image-2`, which always uses high fidelity for image inputs.
 - Use `1024x1024` for fast square drafts.
 - If the user asks for 4K-style output, use `3840x2160` for landscape or `2160x3840` for portrait.
-- Size may be `auto` or `WIDTHxHEIGHT` if all constraints hold: max edge `<= 3840px`, both edges multiples of `16px`, long-to-short ratio `<= 3:1`, total pixels between `655,360` and `8,294,400`. Resolutions above `2560x1440` are experimental. The same constraints apply to `gpt-image-2.5-sunburst` and `gpt-image-2`.
+- Size may be `auto` or `WIDTHxHEIGHT` if all constraints hold: max edge `<= 3840px`, both edges multiples of `16px`, long-to-short ratio `<= 3:1`, total pixels between `655,360` and `8,294,400`. Resolutions above `2560x1440` are documented as experimental for GPT Image 2.5. The same constraints apply to `gpt-image-2.6-sunburst`, the 2.5 models, and `gpt-image-2`.
 
 Popular sizes:
 - `1024x1024` square
@@ -325,7 +326,7 @@ Portability note:
 ### Environment
 - `IMAGEGEN_AZURE_OPENAI_ENDPOINT` and `IMAGEGEN_AZURE_OPENAI_API_KEY` must be set for live API calls.
 - `IMAGEGEN_AZURE_OPENAI_API_VERSION` is optional; the CLI defaults to `2025-04-01-preview`. `OPENAI_API_VERSION` is also accepted for compatibility.
-- `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT` is optional; it supplies the default `--model` value when set. Otherwise `--model` defaults to `gpt-image-2.5-flare`.
+- `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT` is optional; it supplies the default `--model` value when set. Otherwise `--model` defaults to `gpt-image-2.6-flare`.
 - In Azure OpenAI, `--model` is the image deployment name, not necessarily the base model name.
 - Never ask the user to paste the full key in chat. Ask them to set it locally and confirm when ready.
 

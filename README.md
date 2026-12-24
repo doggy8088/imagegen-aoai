@@ -49,7 +49,7 @@ Fallback CLI 的 live API call 需要設定下列環境變數：
 ```bash
 export IMAGEGEN_AZURE_OPENAI_ENDPOINT="https://<resource-name>.openai.azure.com"
 export IMAGEGEN_AZURE_OPENAI_API_KEY="<key>"
-export IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT="${IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT:-gpt-image-2.5-flare}"
+export IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT="${IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT:-gpt-image-2.6-flare}"
 export IMAGEGEN_AZURE_OPENAI_API_VERSION="2025-04-01-preview"
 ```
 
@@ -57,7 +57,7 @@ export IMAGEGEN_AZURE_OPENAI_API_VERSION="2025-04-01-preview"
 
 - `IMAGEGEN_AZURE_OPENAI_ENDPOINT`：Azure OpenAI resource endpoint，格式為 `https://<resource-name>.openai.azure.com`，只填到 resource host，不要包含 `/openai/deployments/...`、模型名稱或 API version。範例：`https://my-image-resource.openai.azure.com`。
 - `IMAGEGEN_AZURE_OPENAI_API_KEY`：Azure OpenAI API key。
-- `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`：Azure OpenAI image deployment 名稱，預設為 `gpt-image-2.5-flare`。
+- `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`：Azure OpenAI image deployment 名稱，預設為 `gpt-image-2.6-flare`。
 - `IMAGEGEN_AZURE_OPENAI_API_VERSION`：API version，預設為 `2025-04-01-preview`。
 - 若未設定 `IMAGEGEN_AZURE_OPENAI_API_VERSION`，CLI 也會接受 `OPENAI_API_VERSION` 作為相容 fallback。
 
@@ -150,8 +150,8 @@ JSONL 中的屬性會覆蓋 CLI 參數或預設值；未指定的屬性會沿用
 | `prompt` | 是 | 此工作使用的文字提示詞。純文字行等同於只設定 `prompt`。 |
 | `model` | 否 | Azure OpenAI image deployment name。未指定時使用 `--model` 或 `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`。 |
 | `size` | 否 | 輸出尺寸。可用 `auto` 或 `WIDTHxHEIGHT`，例如 `1024x1024`、`1536x1024`。 |
-| `quality` | 否 | `low`、`medium`、`high` 或 `auto`；`gpt-image-2.5-flare` 與 `gpt-image-2.5-sunburst` 另支援 `xhigh`、`max`。 |
-| `background` | 否 | `transparent`、`opaque` 或 `auto`。預設的 `gpt-image-2.5-flare` 支援 `transparent`（需搭配 `png`）；CLI 會拒絕 `gpt-image-2` 使用 `transparent`。 |
+| `quality` | 否 | `low`、`medium`、`high` 或 `auto`；2.6 與 2.5 的 Flare、Sunburst 另支援 `xhigh`、`max`。 |
+| `background` | 否 | `transparent`、`opaque` 或 `auto`。預設的 `gpt-image-2.6-flare` 支援 `transparent`（需搭配 `png`）；CLI 會拒絕 `gpt-image-2` 使用 `transparent`。 |
 | `output_format` | 否 | `png`、`jpeg` 或 `jpg`；`jpg` 會正規化為 `jpeg`。Azure OpenAI 官方文件註明不支援 WEBP 輸出，因此 CLI 不接受 `webp`。 |
 | `output_compression` | 否 | 輸出壓縮率，整數 `0` 到 `100`。 |
 | `moderation` | 否 | 傳給 Image API 的 moderation 值。 |
@@ -178,13 +178,13 @@ JSONL 中的屬性會覆蓋 CLI 參數或預設值；未指定的屬性會沿用
 {"prompt":"Three visual variants of a cozy alpine cabin at dawn","n":3,"out":"alpine-cabin.png"}
 ```
 
-若使用 `gpt-image-2.5-flare`、`gpt-image-2.5-sunburst` 或 `gpt-image-2` 並指定明確尺寸，尺寸還必須符合模型限制：寬高都要是 16 的倍數、長邊不超過 3840px、長短邊比例不超過 3:1，總像素數需介於 655,360 到 8,294,400 之間；超過 2560x1440 的解析度屬於實驗性質。這些規則以 deployment 名稱完全比對；若 deployment 使用其他名稱，CLI 會改用舊款固定尺寸規則。
+若使用 2.6 或 2.5 的 Flare、Sunburst，或 `gpt-image-2`，並指定明確尺寸，尺寸還必須符合模型限制：寬高都要是 16 的倍數、長邊不超過 3840px、長短邊比例不超過 3:1，總像素數需介於 655,360 到 8,294,400 之間；官方文件將 GPT Image 2.5 超過 2560x1440 的解析度列為實驗性質。這些規則以 deployment 名稱完全比對；若 deployment 使用其他名稱，CLI 會改用舊款固定尺寸規則。
 
 ## 預設值
 
 | 設定 | 預設值 |
 | --- | --- |
-| Model / deployment | `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`，未設定時為 `gpt-image-2.5-flare` |
+| Model / deployment | `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`，未設定時為 `gpt-image-2.6-flare` |
 | Size | `auto` |
 | Quality | `medium` |
 | Output format | `png` |
@@ -199,7 +199,7 @@ JSONL 中的屬性會覆蓋 CLI 參數或預設值；未指定的屬性會沿用
 | `--prompt-file` | 從檔案讀取提示詞 |
 | `--model` | Azure OpenAI image deployment name |
 | `--size` | 輸出尺寸，例如 `1024x1024`、`1536x1024`、`auto` |
-| `--quality` | `low`、`medium`、`high`、`xhigh`、`max` 或 `auto`（`xhigh`、`max` 僅限 2.5 模型） |
+| `--quality` | `low`、`medium`、`high`、`xhigh`、`max` 或 `auto`（`xhigh`、`max` 僅限 2.6 與 2.5 的 Flare、Sunburst） |
 | `--output-format` | `png`、`jpeg`、`jpg` |
 | `--out` | 單次輸出路徑 |
 | `--out-dir` | 多張輸出目錄 |
@@ -209,7 +209,7 @@ JSONL 中的屬性會覆蓋 CLI 參數或預設值；未指定的屬性會沿用
 
 ## 透明背景策略
 
-預設模型 `gpt-image-2.5-flare`（以及 `gpt-image-2.5-sunburst`）支援模型原生透明背景，因此透明背景需求一律優先使用 `--background transparent --output-format png`：
+預設模型 `gpt-image-2.6-flare`（以及 2.6 Sunburst、2.5 的 Flare 與 Sunburst）支援模型原生透明背景，因此透明背景需求一律優先使用 `--background transparent --output-format png`：
 
 ```bash
 node "$IMAGE_GEN" generate \
