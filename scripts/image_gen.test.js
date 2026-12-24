@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -226,4 +226,40 @@ test("complexity rejects invalid values and models that do not support it", asyn
     assert.notEqual(unsupported.code, 0);
     assert.match(unsupported.stderr, /complexity is supported only by gpt-image-2\.6-flare, gpt-image-2\.6-sunburst/);
   }
+});
+
+const noPython = spawnSync("python3", ["--version"]).status === 0 ? false : "python3 is not available";
+
+test("image_gen.py prefers IMAGEGEN_ variables and falls back to the unprefixed names", { skip: noPython }, () => {
+  const unprefixed = {
+    AZURE_OPENAI_ENDPOINT: "http://127.0.0.1:9",
+    AZURE_OPENAI_API_KEY: "fake-key",
+    AZURE_OPENAI_IMAGE_DEPLOYMENT: "gpt-image-unprefixed",
+    AZURE_OPENAI_API_VERSION: "unprefixed-version",
+  };
+  const prefixed = {
+    IMAGEGEN_AZURE_OPENAI_ENDPOINT: "http://127.0.0.1:9",
+    IMAGEGEN_AZURE_OPENAI_API_KEY: "fake-key",
+    IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT: "gpt-image-prefixed",
+    IMAGEGEN_AZURE_OPENAI_API_VERSION: "prefixed-version",
+  };
+  const base = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.includes("OPENAI")));
+  const run = (vars) => {
+    const result = spawnSync("python3", [CLI.replace(/\.js$/, ".py"), "generate", "--prompt", "test", "--dry-run"], {
+      env: { ...base, ...vars },
+      encoding: "utf8",
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const { model, api_version } = JSON.parse(result.stdout);
+    return { model, api_version, credentialsFound: result.stderr.includes("Azure OpenAI environment is set") };
+  };
+
+  const fromPrefixed = { model: "gpt-image-prefixed", api_version: "prefixed-version", credentialsFound: true };
+  assert.deepEqual(run(prefixed), fromPrefixed);
+  assert.deepEqual(run({ ...unprefixed, ...prefixed }), fromPrefixed);
+  assert.deepEqual(run(unprefixed), { model: "gpt-image-unprefixed", api_version: "unprefixed-version", credentialsFound: true });
+  assert.match(
+    spawnSync("python3", [CLI.replace(/\.js$/, ".py"), "generate", "--prompt", "test"], { env: base, encoding: "utf8" }).stderr,
+    /IMAGEGEN_AZURE_OPENAI_ENDPOINT, IMAGEGEN_AZURE_OPENAI_API_KEY not set/,
+  );
 });
