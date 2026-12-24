@@ -47,7 +47,7 @@ async function startFakeAzure(t) {
   return { endpoint: `http://127.0.0.1:${server.address().port}`, requests };
 }
 
-function runEdit(endpoint, args) {
+function runCli(args, endpoint = "http://127.0.0.1:9") {
   const env = {
     ...process.env,
     IMAGEGEN_AZURE_OPENAI_ENDPOINT: endpoint,
@@ -57,7 +57,7 @@ function runEdit(endpoint, args) {
   delete env.IMAGEGEN_AZURE_OPENAI_API_VERSION;
   delete env.OPENAI_API_VERSION;
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [CLI, "edit", "--prompt", "test", ...args], {
+    const child = spawn(process.execPath, [CLI, ...args], {
       env,
       stdio: ["ignore", "pipe", "pipe"],
       timeout: 30_000,
@@ -69,6 +69,16 @@ function runEdit(endpoint, args) {
     child.once("error", reject);
     child.once("close", (code) => resolve({ code, stdout, stderr }));
   });
+}
+
+function runEdit(endpoint, args) {
+  return runCli(["edit", "--prompt", "test", ...args], endpoint);
+}
+
+async function dryRunGenerate(args) {
+  const result = await runCli(["generate", "--prompt", "test", ...args, "--dry-run"]);
+  assert.equal(result.code, 0, result.stderr);
+  return JSON.parse(result.stdout);
 }
 
 async function uploadedFiles(request) {
@@ -93,7 +103,7 @@ async function editAndReadUpload(t, { images, mask }) {
   assert.equal(result.code, 0, result.stderr);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].method, "POST");
-  assert.match(requests[0].url, /\/images\/edits\?/);
+  assert.match(requests[0].url, /\/deployments\/gpt-image-2\.6-flare\/images\/edits\?/);
   assert.deepEqual(fs.readFileSync(out), OUTPUT_BYTES);
   return uploadedFiles(requests[0]);
 }
@@ -135,4 +145,38 @@ test("edit rejects an unsupported image extension before sending a request", asy
   assert.equal(requests.length, 0, "no request should be sent");
   assert.notEqual(result.code, 0);
   assert.match(result.stderr, /Unsupported image format/);
+});
+
+test("generate defaults to gpt-image-2.6-flare", async () => {
+  const request = await dryRunGenerate([]);
+  assert.equal(request.model, "gpt-image-2.6-flare");
+});
+
+for (const model of [
+  "gpt-image-2.6-flare",
+  "gpt-image-2.6-sunburst",
+  "gpt-image-2.5-flare",
+  "gpt-image-2.5-sunburst",
+]) {
+  test(`${model} accepts flexible sizes, extended quality, and transparency`, async () => {
+    for (const quality of ["xhigh", "max"]) {
+      const request = await dryRunGenerate([
+        "--model", model, "--size", "2048x1152", "--quality", quality, "--background", "transparent",
+      ]);
+      assert.equal(request.model, model);
+      assert.equal(request.size, "2048x1152");
+      assert.equal(request.quality, quality);
+      assert.equal(request.background, "transparent");
+    }
+  });
+}
+
+test("gpt-image-2 still rejects extended quality and transparency", async () => {
+  const quality = await runCli(["generate", "--prompt", "test", "--model", "gpt-image-2", "--quality", "xhigh", "--dry-run"]);
+  assert.notEqual(quality.code, 0);
+  assert.match(quality.stderr, /quality must be one of low, medium, high, auto for gpt-image-2/);
+
+  const transparent = await runCli(["generate", "--prompt", "test", "--model", "gpt-image-2", "--background", "transparent", "--dry-run"]);
+  assert.notEqual(transparent.code, 0);
+  assert.match(transparent.stderr, /Use --model gpt-image-2\.6-flare/);
 });

@@ -21,7 +21,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from io import BytesIO
 
-DEFAULT_MODEL = "gpt-image-2.5-flare"
+DEFAULT_MODEL = "gpt-image-2.6-flare"
 DEFAULT_AZURE_OPENAI_API_VERSION = "2025-04-01-preview"
 DEFAULT_SIZE = "auto"
 DEFAULT_QUALITY = "medium"
@@ -33,16 +33,21 @@ GPT_IMAGE_MODEL_PREFIX = "gpt-image-"
 
 ALLOWED_LEGACY_SIZES = {"1024x1024", "1536x1024", "1024x1536", "auto"}
 ALLOWED_QUALITIES = {"low", "medium", "high", "auto"}
-# xhigh and max are documented only for gpt-image-2.5-flare and gpt-image-2.5-sunburst.
-GPT_IMAGE_2_5_QUALITIES = {"low", "medium", "high", "xhigh", "max", "auto"}
+# xhigh and max are documented only for the GPT Image 2.5 and 2.6 Flare and Sunburst models.
+FLARE_SUNBURST_QUALITIES = {"low", "medium", "high", "xhigh", "max", "auto"}
 ALLOWED_BACKGROUNDS = {"transparent", "opaque", "auto", None}
 ALLOWED_INPUT_FIDELITIES = {"low", "high", None}
 
 # Model rules follow the OpenAI Image API reference and Microsoft Learn "How to use image generation models".
 # Matching is by exact Azure deployment name; other gpt-image-* names get the legacy fixed-size rules.
 GPT_IMAGE_2_MODEL = "gpt-image-2"
-GPT_IMAGE_2_5_MODELS = {"gpt-image-2.5-flare", "gpt-image-2.5-sunburst"}
-FLEXIBLE_SIZE_MODELS = {GPT_IMAGE_2_MODEL, *GPT_IMAGE_2_5_MODELS}
+FLARE_SUNBURST_MODELS = {
+    "gpt-image-2.6-flare",
+    "gpt-image-2.6-sunburst",
+    "gpt-image-2.5-flare",
+    "gpt-image-2.5-sunburst",
+}
+FLEXIBLE_SIZE_MODELS = {GPT_IMAGE_2_MODEL, *FLARE_SUNBURST_MODELS}
 # Flexible sizes: edges multiples of 16, ratio within 3:1, max edge 3840px, 655,360-8,294,400 total pixels.
 FLEXIBLE_SIZE_MIN_PIXELS = 655_360
 FLEXIBLE_SIZE_MAX_PIXELS = 8_294_400
@@ -188,8 +193,8 @@ def _validate_size(size: str, model: str) -> None:
 
 
 def _validate_quality(quality: str, model: str) -> None:
-    if model in GPT_IMAGE_2_5_MODELS:
-        if quality not in GPT_IMAGE_2_5_QUALITIES:
+    if model in FLARE_SUNBURST_MODELS:
+        if quality not in FLARE_SUNBURST_QUALITIES:
             _die(f"quality must be one of low, medium, high, xhigh, max, or auto for {model}.")
     elif quality not in ALLOWED_QUALITIES:
         _die(f"quality must be one of low, medium, high, or auto for {model}.")
@@ -227,7 +232,7 @@ def _validate_model_specific_options(
     if background == "transparent":
         _die(
             "transparent backgrounds are only in preview for gpt-image-2. "
-            "Use --model gpt-image-2.5-flare --background transparent --output-format png instead."
+            "Use --model gpt-image-2.6-flare --background transparent --output-format png instead."
         )
     if input_fidelity is not None:
         _die(
