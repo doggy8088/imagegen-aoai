@@ -77,6 +77,7 @@ For 4K-style output, use `3840x2160` or `2160x3840`.
 - `n`: number of images (1-10)
 - `size`: `auto` by default; flexible `WIDTHxHEIGHT` sizes are allowed for the GPT Image 2.6 and 2.5 Flare and Sunburst models and `gpt-image-2`; older GPT Image models use `1024x1024`, `1536x1024`, `1024x1536`, or `auto`
 - `quality`: `low`, `medium`, `high`, or `auto`; the GPT Image 2.6 and 2.5 Flare and Sunburst models also support `xhigh` and `max`
+- `complexity`: `low`, `medium`, or `high`; computation spent planning the image, independent of `quality`. Only `gpt-image-2.6-flare` and `gpt-image-2.6-sunburst` support it, and the CLI rejects it for other models. When omitted, the API uses `high`. OpenAI recommends `low` for most editing tasks and `medium` or `high` for scenes with many elements or constraints. There is no separate fee.
 - `background`: output transparency behavior (`transparent`, `opaque`, or `auto`) for generated output; this is not the same thing as the prompt's visual scene/backdrop
 - `output_format`: `png` (default) or `jpeg`. Azure OpenAI supports only PNG and JPEG, so the CLI rejects `webp`.
 - `output_compression`: 0-100 (jpeg only)

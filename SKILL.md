@@ -289,6 +289,7 @@ The CLI defaults to `gpt-image-2.6-flare`, the GPT Image 2.6 model for fast iter
 - GPT Image 2.6 and 2.5 Flare and Sunburst support `quality` values `low`, `medium`, `high`, `xhigh`, `max`, and `auto`. `gpt-image-2` supports only `low`, `medium`, `high`, and `auto`.
 - Use `quality low` for fast drafts, thumbnails, and quick iterations. For final assets, compare higher quality settings (`high`, `xhigh`, `max`) to balance detail, latency, and cost.
 - At `low` and `medium` quality, GPT Image 2.6 uses more output tokens per image than 2.5; see the cost table in `references/image-api.md`.
+- `gpt-image-2.6-flare` and `gpt-image-2.6-sunburst` accept `--complexity low|medium|high`, which controls planning before rendering and is separate from `quality`. When omitted, the API uses `high`. Use `low` for focused edits such as changing a background or a color; keep `medium` or `high` for dense text, complex layouts, and scenes with many constraints. Higher complexity can add latency and unwanted changes. The CLI rejects `--complexity` for other models.
 - OpenAI documents `input_fidelity` as a legacy control and says to omit it for GPT Image 2 and later; omit it unless the user asks. The CLI rejects it for `gpt-image-2`, which always uses high fidelity for image inputs.
 - Use `1024x1024` for fast square drafts.
 - If the user asks for 4K-style output, use `3840x2160` for landscape or `2160x3840` for portrait.

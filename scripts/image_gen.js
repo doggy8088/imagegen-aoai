@@ -15,9 +15,9 @@ const GPT_IMAGE_MODEL_PREFIX = "gpt-image-";
 // Model rules follow the OpenAI Image API reference and Microsoft Learn "How to use image generation models".
 // Matching is by exact Azure deployment name; other gpt-image-* names get the legacy fixed-size rules.
 const GPT_IMAGE_2_MODEL = "gpt-image-2";
+const GPT_IMAGE_2_6_MODELS = new Set(["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"]);
 const FLARE_SUNBURST_MODELS = new Set([
-  "gpt-image-2.6-flare",
-  "gpt-image-2.6-sunburst",
+  ...GPT_IMAGE_2_6_MODELS,
   "gpt-image-2.5-flare",
   "gpt-image-2.5-sunburst",
 ]);
@@ -30,6 +30,7 @@ const FLEXIBLE_SIZE_MAX_RATIO = 3.0;
 // xhigh and max are documented only for the GPT Image 2.5 and 2.6 Flare and Sunburst models.
 const BASE_QUALITIES = ["low", "medium", "high", "auto"];
 const FLARE_SUNBURST_QUALITIES = ["low", "medium", "high", "xhigh", "max", "auto"];
+const COMPLEXITIES = ["low", "medium", "high"];
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 const MAX_BATCH_JOBS = 500;
 
@@ -165,6 +166,17 @@ function validateQuality(quality, model) {
   }
 }
 
+// complexity controls planning before rendering. The API rejects it for GPT Image 2.5 and uses high for 2.6 when omitted.
+function validateComplexity(complexity, model) {
+  if (complexity === undefined || complexity === null) return;
+  if (!COMPLEXITIES.includes(complexity)) {
+    die(`complexity must be one of ${COMPLEXITIES.join(", ")}.`);
+  }
+  if (!GPT_IMAGE_2_6_MODELS.has(model)) {
+    die(`complexity is supported only by ${[...GPT_IMAGE_2_6_MODELS].join(", ")}; remove it for ${model}.`);
+  }
+}
+
 function validateBackground(background) {
   if (![undefined, null, "transparent", "opaque", "auto"].includes(background)) {
     die("background must be one of transparent, opaque, or auto.");
@@ -205,6 +217,7 @@ function validateGeneratePayload(payload) {
   if (n < 1 || n > 10) die("n must be between 1 and 10");
   validateSize(String(payload.size ?? DEFAULT_SIZE), model);
   validateQuality(String(payload.quality ?? DEFAULT_QUALITY), model);
+  validateComplexity(payload.complexity, model);
   validateBackground(payload.background);
   validateModelSpecificOptions({ model, background: payload.background });
   if (payload.output_compression !== undefined && payload.output_compression !== null) {
@@ -503,6 +516,7 @@ async function generate(args) {
     n: args.n,
     size: args.size,
     quality: args.quality,
+    complexity: args.complexity,
     background: args.background,
     output_format: args.outputFormat,
     output_compression: args.outputCompression,
@@ -543,6 +557,7 @@ async function runGenerateBatch(args) {
     n: args.n,
     size: args.size,
     quality: args.quality,
+    complexity: args.complexity,
     background: args.background,
     output_format: args.outputFormat,
     output_compression: args.outputCompression,
@@ -655,6 +670,7 @@ async function edit(args) {
     n: args.n,
     size: args.size,
     quality: args.quality,
+    complexity: args.complexity,
     background: args.background,
     output_format: args.outputFormat,
     output_compression: args.outputCompression,
@@ -710,6 +726,9 @@ function applySharedArg(args, token, value) {
       return true;
     case "--quality":
       args.quality = value();
+      return true;
+    case "--complexity":
+      args.complexity = value();
       return true;
     case "--background":
       args.background = value();
@@ -856,6 +875,7 @@ function validateTopLevel(args) {
   validateModel(args.model);
   validateSize(args.size, args.model);
   validateQuality(args.quality, args.model);
+  validateComplexity(args.complexity, args.model);
   validateBackground(args.background);
   validateModelSpecificOptions({
     model: args.model,
@@ -873,6 +893,7 @@ function printHelp(command = null) {
   --n N
   --size SIZE
   --quality low|medium|high|xhigh|max|auto
+  --complexity low|medium|high
   --background transparent|opaque|auto
   --output-format png|jpeg|jpg
   --output-compression N

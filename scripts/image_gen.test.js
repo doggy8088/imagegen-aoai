@@ -180,3 +180,50 @@ test("gpt-image-2 still rejects extended quality and transparency", async () => 
   assert.notEqual(transparent.code, 0);
   assert.match(transparent.stderr, /Use --model gpt-image-2\.6-flare/);
 });
+
+test("generate sends complexity only when it is set", async (t) => {
+  const dir = tempDir(t);
+  const { endpoint, requests } = await startFakeAzure(t);
+  for (const [name, extra] of [["set.png", ["--complexity", "low"]], ["unset.png", []]]) {
+    const result = await runCli(["generate", "--prompt", "test", "--out", path.join(dir, name), ...extra], endpoint);
+    assert.equal(result.code, 0, result.stderr);
+  }
+  const bodies = requests.map((request) => JSON.parse(request.body));
+  assert.equal(bodies[0].complexity, "low");
+  assert.equal("complexity" in bodies[1], false);
+});
+
+test("edit sends complexity as a form field", async (t) => {
+  const dir = tempDir(t);
+  const { endpoint, requests } = await startFakeAzure(t);
+  const [image] = writeFiles(dir, ["one.png"]);
+  const result = await runEdit(endpoint, ["--image", image, "--complexity", "medium", "--out", path.join(dir, "out.png")]);
+  assert.equal(result.code, 0, result.stderr);
+  const form = await new Response(requests[0].body, { headers: requests[0].headers }).formData();
+  assert.equal(form.get("complexity"), "medium");
+});
+
+test("generate-batch lets a job override complexity", async (t) => {
+  const dir = tempDir(t);
+  const { endpoint, requests } = await startFakeAzure(t);
+  const input = path.join(dir, "jobs.jsonl");
+  fs.writeFileSync(input, '{"prompt":"first","complexity":"high"}\n{"prompt":"second"}\n');
+  const result = await runCli([
+    "generate-batch", "--input", input, "--out-dir", path.join(dir, "out"), "--concurrency", "1", "--no-augment", "--complexity", "low",
+  ], endpoint);
+  assert.equal(result.code, 0, result.stderr);
+  const sent = requests.map((request) => JSON.parse(request.body)).map(({ prompt, complexity }) => [prompt, complexity]);
+  assert.deepEqual(sent, [["first", "high"], ["second", "low"]]);
+});
+
+test("complexity rejects invalid values and models that do not support it", async () => {
+  const invalid = await runCli(["generate", "--prompt", "test", "--complexity", "auto", "--dry-run"]);
+  assert.notEqual(invalid.code, 0);
+  assert.match(invalid.stderr, /complexity must be one of low, medium, high/);
+
+  for (const command of [["generate"], ["edit", "--image", CLI.replace(/image_gen\.js$/, "../assets/imagegen.png")]]) {
+    const unsupported = await runCli([...command, "--prompt", "test", "--model", "gpt-image-2.5-flare", "--complexity", "low", "--dry-run"]);
+    assert.notEqual(unsupported.code, 0);
+    assert.match(unsupported.stderr, /complexity is supported only by gpt-image-2\.6-flare, gpt-image-2\.6-sunburst/);
+  }
+});

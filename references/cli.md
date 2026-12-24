@@ -69,6 +69,7 @@ node "$IMAGE_GEN" edit \
 - Supported model family for this CLI: GPT Image models (`gpt-image-*`)
 - Size: `auto`
 - Quality: `medium`
+- Complexity: unspecified unless `--complexity` is set; the API then uses `high` for GPT Image 2.6
 - Output format: `png`
 - Default one-off output path: `output/imagegen/output.png`
 - Background: unspecified unless `--background` is set
@@ -145,10 +146,11 @@ node "$IMAGE_GEN" generate \
 
 Keep the prompt focused on an isolated subject. Prompt instructions take priority over `background=transparent`, so a prompt that describes a backdrop, scene, or background color may produce that background instead of transparency. Use PNG: Azure OpenAI does not support WEBP output, and the CLI accepts only `png`, `jpeg`, or `jpg`. If the deployment does not support transparency or the output fails alpha validation, use the chroma-key fallback in `SKILL.md`.
 
-## Quality, input fidelity, and masks
+## Quality, complexity, input fidelity, and masks
 These are explicit CLI controls.
 
 - `--quality` works for `generate`, `edit`, and `generate-batch`: `low|medium|high|auto`, plus `xhigh|max` for the GPT Image 2.6 and 2.5 Flare and Sunburst models
+- `--complexity low|medium|high` works for `generate`, `edit`, and `generate-batch`, only with `gpt-image-2.6-flare` and `gpt-image-2.6-sunburst`. It controls planning before rendering, separately from `--quality`. Use `low` for focused edits; use `medium` or `high` for dense text, complex layouts, and scenes with many constraints.
 - `--input-fidelity` is **edit-only** and validated as `low|high`; it is not supported for `gpt-image-2`
 - `--mask` is **edit-only**
 
@@ -241,7 +243,7 @@ Notes:
 - `generate-batch` requires `--out-dir`.
 - generate-batch requires --out-dir.
 - Use `--concurrency` to control parallelism (default `5`).
-- Per-job overrides are supported in JSONL (for example `size`, `quality`, `background`, `output_format`, `output_compression`, `moderation`, `n`, `model`, `out`, and prompt-augmentation fields).
+- Per-job overrides are supported in JSONL (for example `size`, `quality`, `complexity`, `background`, `output_format`, `output_compression`, `moderation`, `n`, `model`, `out`, and prompt-augmentation fields).
 - `--n` generates multiple variants for a single prompt; `generate-batch` is for many different prompts.
 - In batch mode, per-job `out` is treated as a filename under `--out-dir`.
 - For many requested deliverable assets, provide one prompt/job per distinct asset and use semantic filenames when possible.
