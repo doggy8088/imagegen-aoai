@@ -82,7 +82,7 @@ Do not add:
 - Chroma keying is a poor fit for hair, fur, glass, smoke, liquids, translucent materials, reflective objects, or soft shadows; prefer native transparency for those subjects.
 
 ## CLI execution controls
-- `quality`, `input_fidelity`, explicit masks, output format, and output paths are CLI execution controls.
+- `quality`, `complexity`, `input_fidelity`, explicit masks, output format, and output paths are CLI execution controls.
 - See `references/cli.md` and `references/image-api.md` for those controls.
 - In CLI mode, `gpt-image-2.6-flare` is the default. It supports `quality=low|medium|high|xhigh|max|auto`; use `low` for fast drafts and thumbnails, and compare higher settings for final assets.
 - OpenAI documents `input_fidelity` as a legacy control and says to omit it for GPT Image 2 and later; omit it unless the user asks. The CLI rejects it for `gpt-image-2`.

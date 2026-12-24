@@ -151,6 +151,7 @@ JSONL 中的屬性會覆蓋 CLI 參數或預設值；未指定的屬性會沿用
 | `model` | 否 | Azure OpenAI image deployment name。未指定時使用 `--model` 或 `IMAGEGEN_AZURE_OPENAI_IMAGE_DEPLOYMENT`。 |
 | `size` | 否 | 輸出尺寸。可用 `auto` 或 `WIDTHxHEIGHT`，例如 `1024x1024`、`1536x1024`。 |
 | `quality` | 否 | `low`、`medium`、`high` 或 `auto`；2.6 與 2.5 的 Flare、Sunburst 另支援 `xhigh`、`max`。 |
+| `complexity` | 否 | `low`、`medium` 或 `high`；只有 `gpt-image-2.6-flare` 與 `gpt-image-2.6-sunburst` 支援。未指定時 API 使用 `high`。 |
 | `background` | 否 | `transparent`、`opaque` 或 `auto`。預設的 `gpt-image-2.6-flare` 支援 `transparent`（需搭配 `png`）；CLI 會拒絕 `gpt-image-2` 使用 `transparent`。 |
 | `output_format` | 否 | `png`、`jpeg` 或 `jpg`；`jpg` 會正規化為 `jpeg`。Azure OpenAI 官方文件註明不支援 WEBP 輸出，因此 CLI 不接受 `webp`。 |
 | `output_compression` | 否 | 輸出壓縮率，整數 `0` 到 `100`。 |
@@ -200,6 +201,7 @@ JSONL 中的屬性會覆蓋 CLI 參數或預設值；未指定的屬性會沿用
 | `--model` | Azure OpenAI image deployment name |
 | `--size` | 輸出尺寸，例如 `1024x1024`、`1536x1024`、`auto` |
 | `--quality` | `low`、`medium`、`high`、`xhigh`、`max` 或 `auto`（`xhigh`、`max` 僅限 2.6 與 2.5 的 Flare、Sunburst） |
+| `--complexity` | `low`、`medium` 或 `high`，控制模型在算圖前的規劃程度，與 `--quality` 分開設定（僅限 2.6）。局部編輯建議用 `low` |
 | `--output-format` | `png`、`jpeg`、`jpg` |
 | `--out` | 單次輸出路徑 |
 | `--out-dir` | 多張輸出目錄 |

@@ -35,15 +35,16 @@ ALLOWED_LEGACY_SIZES = {"1024x1024", "1536x1024", "1024x1536", "auto"}
 ALLOWED_QUALITIES = {"low", "medium", "high", "auto"}
 # xhigh and max are documented only for the GPT Image 2.5 and 2.6 Flare and Sunburst models.
 FLARE_SUNBURST_QUALITIES = {"low", "medium", "high", "xhigh", "max", "auto"}
+ALLOWED_COMPLEXITIES = {"low", "medium", "high"}
 ALLOWED_BACKGROUNDS = {"transparent", "opaque", "auto", None}
 ALLOWED_INPUT_FIDELITIES = {"low", "high", None}
 
 # Model rules follow the OpenAI Image API reference and Microsoft Learn "How to use image generation models".
 # Matching is by exact Azure deployment name; other gpt-image-* names get the legacy fixed-size rules.
 GPT_IMAGE_2_MODEL = "gpt-image-2"
+GPT_IMAGE_2_6_MODELS = {"gpt-image-2.6-flare", "gpt-image-2.6-sunburst"}
 FLARE_SUNBURST_MODELS = {
-    "gpt-image-2.6-flare",
-    "gpt-image-2.6-sunburst",
+    *GPT_IMAGE_2_6_MODELS,
     "gpt-image-2.5-flare",
     "gpt-image-2.5-sunburst",
 }
@@ -200,6 +201,28 @@ def _validate_quality(quality: str, model: str) -> None:
         _die(f"quality must be one of low, medium, high, or auto for {model}.")
 
 
+# complexity controls planning before rendering. The API rejects it for GPT Image 2.5 and uses high for 2.6 when omitted.
+def _validate_complexity(complexity: Optional[str], model: str) -> None:
+    if complexity is None:
+        return
+    if complexity not in ALLOWED_COMPLEXITIES:
+        _die("complexity must be one of low, medium, high.")
+    if model not in GPT_IMAGE_2_6_MODELS:
+        _die(
+            "complexity is supported only by gpt-image-2.6-flare, gpt-image-2.6-sunburst; "
+            f"remove it for {model}."
+        )
+
+
+def _sdk_request(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Send complexity through extra_body so SDK versions without that argument still work."""
+    request = dict(payload)
+    complexity = request.pop("complexity", None)
+    if complexity is not None:
+        request["extra_body"] = {"complexity": complexity}
+    return request
+
+
 def _validate_background(background: Optional[str]) -> None:
     if background not in ALLOWED_BACKGROUNDS:
         _die("background must be one of transparent, opaque, or auto.")
@@ -251,6 +274,7 @@ def _validate_generate_payload(payload: Dict[str, Any]) -> None:
     background = payload.get("background")
     _validate_size(size, model)
     _validate_quality(quality, model)
+    _validate_complexity(payload.get("complexity"), model)
     _validate_background(background)
     _validate_model_specific_options(model=model, background=background)
     oc = payload.get("output_compression")
@@ -598,7 +622,7 @@ async def _generate_one_with_retries(
     last_exc: Optional[Exception] = None
     for attempt in range(1, attempts + 1):
         try:
-            return await client.images.generate(**payload)
+            return await client.images.generate(**_sdk_request(payload))
         except Exception as exc:
             last_exc = exc
             if not _is_transient_error(exc):
@@ -626,6 +650,7 @@ async def _run_generate_batch(args: argparse.Namespace) -> int:
         "n": args.n,
         "size": args.size,
         "quality": args.quality,
+        "complexity": args.complexity,
         "background": args.background,
         "output_format": args.output_format,
         "output_compression": args.output_compression,
@@ -766,6 +791,7 @@ def _generate(args: argparse.Namespace) -> None:
         "n": args.n,
         "size": args.size,
         "quality": args.quality,
+        "complexity": args.complexity,
         "background": args.background,
         "output_format": args.output_format,
         "output_compression": args.output_compression,
@@ -799,7 +825,7 @@ def _generate(args: argparse.Namespace) -> None:
     )
     started = time.time()
     client = _create_client()
-    result = client.images.generate(**payload)
+    result = client.images.generate(**_sdk_request(payload))
     elapsed = time.time() - started
     print(f"Generation completed in {elapsed:.1f}s.", file=sys.stderr)
 
@@ -834,6 +860,7 @@ def _edit(args: argparse.Namespace) -> None:
         "n": args.n,
         "size": args.size,
         "quality": args.quality,
+        "complexity": args.complexity,
         "background": args.background,
         "output_format": args.output_format,
         "output_compression": args.output_compression,
@@ -875,7 +902,7 @@ def _edit(args: argparse.Namespace) -> None:
     client = _create_client()
 
     with _open_files(image_paths) as image_files, _open_mask(mask_path) as mask_file:
-        request = dict(payload)
+        request = _sdk_request(payload)
         request["image"] = image_files if len(image_files) > 1 else image_files[0]
         if mask_file is not None:
             request["mask"] = mask_file
@@ -955,6 +982,7 @@ def _add_shared_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--n", type=int, default=1)
     parser.add_argument("--size", default=DEFAULT_SIZE)
     parser.add_argument("--quality", default=DEFAULT_QUALITY)
+    parser.add_argument("--complexity")
     parser.add_argument("--background")
     parser.add_argument("--output-format")
     parser.add_argument("--output-compression", type=int)
@@ -1030,6 +1058,7 @@ def main() -> int:
     _validate_model(args.model)
     _validate_size(args.size, args.model)
     _validate_quality(args.quality, args.model)
+    _validate_complexity(args.complexity, args.model)
     _validate_background(args.background)
     _validate_model_specific_options(
         model=args.model,
