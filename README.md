@@ -6,6 +6,16 @@
 
 此版本的 CLI 使用 Azure OpenAI Image API，不再使用 OpenAI API。
 
+## 安裝技能
+
+先安裝 Node.js 與 npm，再從要使用技能的專案根目錄執行下列指令，依提示選擇要使用的 AI 助理。
+
+```bash
+npx skills add doggy8088/imagegen-aoai
+```
+
+若要讓同一帳號下的所有專案都能使用此技能，請在指令末尾加上 `-g`。安裝後，請依照[Azure OpenAI 設定](#azure-openai-設定)設定連線資訊。若要產生縮圖或去背，請在技能安裝目錄中[安裝相依套件](#安裝相依套件)。
+
 ## 功能特色
 
 - 產生新影像：概念圖、產品圖、網站視覺、行銷素材、插圖等。
